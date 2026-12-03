@@ -7,6 +7,7 @@ function renderInputCepat() {
   if (!container) return;
 
   const targetDate = getActiveDate();
+  const recentExamData = buildRecentExamMap(14);
   const students = filteredStudents().filter(s => {
     const key = s.nama.toLowerCase();
     if (searchQuery && !key.includes(searchQuery)) return false;
@@ -39,6 +40,11 @@ function renderInputCepat() {
   displayStudents.forEach((s, index) => {
     const hasSetoran = window.records.some(r => r.nama_santri === s.nama && r.tipe === "setoran_kehadiran" && dateKey(r.tanggal) === targetDate);
     const lastSetoran = window.records.filter(r => r.nama_santri === s.nama && r.tipe === "setoran_kehadiran").sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal))[0];
+    const recentExamDate = getRecentExamDate(s, recentExamData);
+    const examBadgeText = recentExamDate ? "✓ Sudah Ujian · " + formatRecentExamDate(recentExamDate) : "Belum Ujian · 14 hari";
+    const examBadgeClass = recentExamDate
+      ? "inline-flex items-center rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap"
+      : "inline-flex items-center rounded-full bg-rose-100 text-rose-800 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap";
 
     const card = document.createElement('div');
     card.className = `roster-card bg-white border border-stone-200 rounded-xl p-4 shadow-sm ${hasSetoran ? 'sudah-setor' : ''}`;
@@ -47,7 +53,10 @@ function renderInputCepat() {
     card.innerHTML = `
       <div class="flex justify-between items-center mb-3">
         <div>
-          <h3 class="font-bold text-stone-800 text-sm leading-tight">${esc(s.nama)}</h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="font-bold text-stone-800 text-sm leading-tight">${esc(s.nama)}</h3>
+            <span class="${examBadgeClass}">${esc(examBadgeText)}</span>
+          </div>
           <p class="text-[11px] text-stone-500 mt-0.5">${esc(s.halaqah)} · Kls ${esc(s.kelas)}</p>
         </div>
         <div class="check-icon text-emerald-600 font-bold text-xs flex items-center gap-1 ${hasSetoran ? '' : 'hidden'}">
