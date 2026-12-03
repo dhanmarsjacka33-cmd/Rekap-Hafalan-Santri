@@ -695,9 +695,9 @@ function teacherActivityRows() {
   const halls = halaqahList();
   const activeStudents = studentList();
   const studentHall = new Map(activeStudents.map(s => [String(s.nama || '').trim().toLowerCase(), s.halaqah]));
-  const setoranRows = (window.records || []).filter(r => ['setoran', 'setoran_kehadiran'].includes(String(r.tipe || '').trim().toLowerCase()));
+  const aktivitasMutabaah = (window.records || []).filter(r => ['setoran', 'setoran_kehadiran', 'ujian_semester'].includes(String(r.tipe || '').trim().toLowerCase()));
   const dayKey = r => dateKey(r.tanggal);
-  const validRows = setoranRows.filter(r => dayKey(r));
+  const validRows = aktivitasMutabaah.filter(r => dayKey(r));
   const operationDates = [...new Set(validRows.map(dayKey))].sort();
   const today = todayKey();
   const hasGlobalToday = operationDates.includes(today);
@@ -740,8 +740,8 @@ function formatTeacherDate(value) {
 function openTeacherWhatsApp(guru, halaqah, streak, hasToday) {
   const greeting = 'Assalamu’alaikum ' + guru + '.';
   const detail = streak > 0
-    ? 'Berdasarkan rekap hafalan, halaqah ' + halaqah + ' belum tercatat mengisi selama ' + streak + ' hari kegiatan berturut-turut.'
-    : 'Kami belum menemukan pengisian rekap hafalan halaqah ' + halaqah + ' untuk hari ini.';
+    ? 'Berdasarkan rekap mutabaah, halaqah ' + halaqah + ' belum tercatat mengisi setoran atau ujian selama ' + streak + ' hari kegiatan berturut-turut.'
+    : 'Kami belum menemukan pengisian mutabaah (setoran atau ujian) halaqah ' + halaqah + ' untuk hari ini.';
   const message = greeting + '\n\n' + detail + '\nMohon konfirmasi dan lengkapi rekap hafalan apabila kegiatan sudah dilaksanakan. Terima kasih.';
   window.open('https://wa.me/?text=' + encodeURIComponent(message), '_blank', 'noopener');
 }
@@ -760,7 +760,7 @@ function renderTeacherActivity() {
   const note = byId('teacher-activity-note');
   if (note) note.textContent = data.hasGlobalToday
     ? 'Hari ini sudah ada pengisian dari halaqah lain. Halaqah yang belum tercatat ditampilkan sebagai perlu ditindaklanjuti.'
-    : 'Belum ada aktivitas setoran yang tercatat hari ini. Status hari ini masih menunggu data pertama masuk.';
+    : 'Belum ada aktivitas mutabaah (setoran atau ujian) yang tercatat hari ini. Status hari ini masih menunggu data pertama masuk.';
   if (!rows.length) {
     list.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-stone-500">Belum ada data halaqah aktif.</td></tr>';
     return;
