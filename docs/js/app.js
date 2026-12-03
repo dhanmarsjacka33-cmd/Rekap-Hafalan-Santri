@@ -48,6 +48,38 @@ const dateKey = v => v ? new Date(v).toLocaleDateString("en-CA") : "";
 const getActiveDate = () => { const el = byId("global-input-date") || byId("global-input-date-roster"); return el && el.value ? el.value : todayKey(); };
 const getIsoForDate = (dateStr) => { const d = new Date(dateStr); d.setHours(12, 0, 0, 0); return d.toISOString(); };
 
+function buildRecentExamMap(days = 14) {
+  const endDate = todayKey();
+  const [year, month, day] = endDate.split("-").map(Number);
+  const safeDays = Math.max(1, Number(days) || 14);
+  const startDate = new Date(year, month - 1, day - (safeDays - 1), 12, 0, 0);
+  const startKey = [
+    startDate.getFullYear(),
+    String(startDate.getMonth() + 1).padStart(2, "0"),
+    String(startDate.getDate()).padStart(2, "0")
+  ].join("-");
+  const latestByName = new Map();
+  (window.records || []).forEach(record => {
+    if (String(record.tipe || "").trim() !== "ujian_semester") return;
+    const examDate = dateKey(record.tanggal);
+    if (!examDate || examDate < startKey || examDate > endDate) return;
+    const studentName = String(record.nama_santri || "").trim().toLowerCase();
+    if (!studentName) return;
+    const previousDate = latestByName.get(studentName);
+    if (!previousDate || examDate > previousDate) latestByName.set(studentName, examDate);
+  });
+  return { latestByName, startDate: startKey, endDate };
+}
+function getRecentExamDate(student, recentExamData) {
+  const name = String((student && student.nama) || "").trim().toLowerCase();
+  return recentExamData && recentExamData.latestByName ? (recentExamData.latestByName.get(name) || "") : "";
+}
+function formatRecentExamDate(value) {
+  if (!value) return "";
+  return new Date(value + "T12:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+}
+
+
 const getJenjang = (kelasStr) => { if (!kelasStr) return ""; const k = parseInt(kelasStr); if (k >= 7 && k <= 9) return "SMP"; if (k >= 10 && k <= 12) return "SMA"; return ""; };
 const getPredikatUjian = (nilai) => { if (nilai >= 91) return "Mumtaaz"; if (nilai >= 81) return "Jayyid Jiddan"; if (nilai >= 71) return "Jayyid"; if (nilai >= 61) return "Maqbuul"; return "Roosib"; };
 const isProfile = r => ["profil_santri","profil_guru","hapus_santri","hapus_guru","snapshot","mutasi_tahfidz","ujian_semester","kandidat_tes","agenda_tahfidz"].includes(r.tipe);
@@ -269,6 +301,7 @@ function renderRoster() {
   const list = byId("roster-list");
   if (!list) return;
   const targetDate = getActiveDate();
+  const recentExamData = buildRecentExamMap(14);
   list.innerHTML = "";
   byId("roster-wrap").classList.toggle("hidden", students.length === 0);
   byId("roster-empty").classList.toggle("hidden", students.length > 0);
@@ -280,8 +313,16 @@ function renderRoster() {
     node.querySelector(".row-name").textContent = student.nama;
     const hasSetoran = activityRecords().some(r => r.nama_santri === student.nama && r.tipe === "setoran_kehadiran" && dateKey(r.tanggal) === targetDate);
     if (hasSetoran) node.querySelector(".row-setoran-badge").classList.remove("hidden");
-    const hasUjian = (window.records || []).some(r => r.nama_santri === student.nama && r.tipe === "ujian_semester" && dateKey(r.tanggal) === targetDate);
-    if (hasUjian) node.querySelector(".row-ujian-badge").classList.remove("hidden");
+    const recentExamDate = getRecentExamDate(student, recentExamData);
+    const examBadge = node.querySelector(".row-ujian-badge");
+    examBadge.classList.remove("hidden", "bg-amber-100", "text-amber-800", "bg-emerald-100", "text-emerald-800", "bg-rose-100", "text-rose-800");
+    if (recentExamDate) {
+      examBadge.classList.add("bg-emerald-100", "text-emerald-800");
+      examBadge.textContent = "✓ Sudah Ujian · " + formatRecentExamDate(recentExamDate);
+    } else {
+      examBadge.classList.add("bg-rose-100", "text-rose-800");
+      examBadge.textContent = "Belum Ujian · 14 hari";
+    }
     node.querySelector(".row-class").textContent = `Kelas ${student.kelas}`;
     const att = node.querySelector(".row-attendance"); att.value = attendanceFor(student);
     node.querySelector(".save-attendance").addEventListener("click", () => saveAttendance(student, att));
