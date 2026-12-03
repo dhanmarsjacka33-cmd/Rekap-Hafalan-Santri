@@ -186,6 +186,7 @@
         <button id="mode-roster-btn" class="btn-outline px-4 py-2 text-sm flex items-center gap-2 text-stone-600 bg-white"><i data-lucide="list" style="width:16px;height:16px"></i> Mode Roster</button>
         <button id="mode-cepat-btn" class="btn-main px-4 py-2 text-sm flex items-center gap-2"><i data-lucide="zap" style="width:16px;height:16px"></i> Mode Cepat</button>
       </div>
+      <p class="text-xs text-stone-500 mb-2">Penanda ujian menggunakan catatan ujian dalam 14 hari terakhir, termasuk hari ini. Hijau = sudah ujian, merah = belum ujian.</p>
       <div id="roster-mode-container" class="hidden">
         <section class="canva-card rounded-2xl p-5 shadow-sm">
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-2 cursor-pointer hover:bg-stone-50 p-2 -mx-2 rounded-lg transition-colors" onclick="document.getElementById('input-roster-body').classList.toggle('hidden'); document.getElementById('icon-col-roster').classList.toggle('rotate-180');">
@@ -209,6 +210,8 @@
         </section>
       </div>
       <div id="fast-mode-container" class="space-y-4 hidden">
+<p class="text-xs text-stone-500">Penanda ujian: hijau berarti sudah ujian dalam 14 hari terakhir, merah berarti belum ujian pada rentang tersebut.</p>
+      
         <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 shadow-sm flex gap-3"><i data-lucide="info" class="flex-shrink-0 text-emerald-600" style="width:20px;height:20px"></i><div><p class="font-bold mb-1">Keterangan Metode Tahfidz:</p><ul class="list-disc pl-4 space-y-1"><li><strong>Sabaq</strong>: Hafalan baru yang disetorkan hari ini.</li><li><strong>Sabqi</strong>: Mengulang hafalan baru (1-2 minggu terakhir).</li><li><strong>Manzil</strong>: Mengulang hafalan lama (bulan/tahun lalu) agar terjaga.</li></ul></div></div>
         <div class="sticky top-0 z-30 bg-[#f7f5f0] pt-2 pb-3 -mx-4 px-4 border-b border-stone-200 shadow-sm">
           <div class="flex items-center gap-2 mb-2"><div class="relative flex-1"><input type="text" id="search-input-cepat" class="input-base pl-9" placeholder="Cari nama santri..." autocomplete="off"><i data-lucide="search" class="absolute left-3 top-3 text-stone-400" style="width:16px;height:16px"></i></div><div class="flex items-center gap-2 bg-white border border-stone-200 rounded-lg px-2 h-11"><label class="text-[11px] font-bold text-stone-500 uppercase" for="global-input-date">Tgl:</label><input type="date" id="global-input-date" class="text-sm font-bold text-emerald-700 outline-none bg-transparent" style="width: 110px;"></div></div>
