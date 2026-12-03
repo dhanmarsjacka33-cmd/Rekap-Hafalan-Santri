@@ -454,7 +454,7 @@
     <div id="view-guru" class="space-y-6 hidden soft-enter pb-24">
       <section class="canva-card rounded-2xl p-5 shadow-sm">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-          <div><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Pemantauan Koordinator</p><h2 class="text-2xl font-bold mt-1">Rekap Aktivitas Guru</h2><p class="text-sm text-stone-500 mt-1">Indikator sementara berdasarkan pengisian setoran hafalan santri di setiap halaqah.</p></div>
+          <div><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Pemantauan Koordinator</p><h2 class="text-2xl font-bold mt-1">Rekap Aktivitas Guru</h2><p class="text-sm text-stone-500 mt-1">Indikator berdasarkan pengisian setoran hafalan atau nilai ujian santri di setiap halaqah.</p></div>
           <button type="button" onclick="renderTeacherActivity()" class="btn-outline gap-2 text-sm"><i data-lucide="refresh-cw" style="width:16px;height:16px"></i> Perbarui</button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
@@ -462,7 +462,7 @@
           <div class="rounded-xl bg-emerald-50 border border-emerald-100 p-4"><p class="text-xs text-emerald-700">Sudah mengisi hari ini</p><p id="teacher-activity-done" class="text-2xl font-bold text-emerald-800 mt-1">0</p></div>
           <div class="rounded-xl bg-rose-50 border border-rose-100 p-4"><p class="text-xs text-rose-700">Belum terdeteksi hari ini</p><p id="teacher-activity-pending" class="text-2xl font-bold text-rose-800 mt-1">0</p></div>
         </div>
-        <div class="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed p-3 mb-4"><strong>Catatan:</strong> Status ini bukan absensi fisik. Guru dianggap sudah mengisi jika ada setoran hafalan tercatat dari santri halaqahnya. Streak dihitung berdasarkan hari operasional yang terdeteksi dari adanya pengisian setoran di seluruh halaqah.</div>
+        <div class="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed p-3 mb-4"><strong>Catatan:</strong> Status ini bukan absensi fisik. Guru dianggap sudah mengisi jika ada setoran hafalan atau nilai ujian tercatat dari santri halaqahnya. Streak dihitung berdasarkan hari operasional yang terdeteksi dari adanya pengisian setoran atau ujian di seluruh halaqah.</div>
         <p id="teacher-activity-note" class="text-xs text-stone-500 mb-3"></p>
         <div class="overflow-x-auto border border-stone-200 rounded-xl">
           <table class="w-full min-w-[760px] text-sm text-left">
