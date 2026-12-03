@@ -505,7 +505,102 @@ function renderRekapBulanan() {
   const list = byId("rekap-grid-list"); list.innerHTML = ""; const bln = byId("rekap-bulan-input").value; const h = byId("rekap-halaqah").value, k = byId("rekap-kelas").value; if (!bln) { byId("rekap-grid-empty").textContent = "Pilih bulan."; byId("rekap-grid-empty").classList.remove("hidden"); return; } const students = studentList().filter(s => (!h || getHalaqahName(s) === h) && (!k || s.kelas === k)).sort((a, b) => a.nama.localeCompare(b.nama, "id")); if (students.length === 0) { byId("rekap-grid-empty").textContent = "Tidak ada santri."; byId("rekap-grid-empty").classList.remove("hidden"); return; } const acts = activityRecords().filter(r => r.tanggal && r.tanggal.startsWith(bln)); byId("rekap-grid-empty").classList.add("hidden");
   students.forEach((s, i) => { const sActs = acts.filter(r => r.nama_santri === s.nama); const daysMap = new Map(); sActs.forEach(r => { const d = dateKey(r.tanggal); if (!daysMap.has(d)) daysMap.set(d, {status: "Alfa", sabaq: 0, sabqi: 0, manzil: 0}); const entry = daysMap.get(d); if (r.tipe === "setoran_kehadiran") { entry.status = "Hadir"; const cat = parseCat(r.evaluasi); if (cat === "Sabaq") entry.sabaq += (Number(r.jumlah_baris) || 0); else if(cat === "Sabqi") entry.sabqi += (Number(r.jumlah_baris) || 0); else entry.manzil += (Number(r.jumlah_baris) || 0); } else if (r.tipe === "kehadiran" && entry.status !== "Hadir") entry.status = r.kehadiran; }); let hadir = 0, sakit = 0, izin = 0, alfa = 0, bSabaq = 0, bSabqi = 0, bManzil = 0; daysMap.forEach(e => { if (e.status === "Hadir") hadir++; else if (e.status === "Sakit") sakit++; else if (e.status === "Izin") izin++; else if (e.status === "Alfa") alfa++; bSabaq += e.sabaq; bSabqi += e.sabqi; bManzil += e.manzil; }); const tr = document.createElement("tr"); tr.className = "border-b border-[#e4dccb] hover:bg-[#fcfaf5]"; tr.innerHTML = ` <td class="text-center px-3 py-2 border-r border-[#e4dccb] text-stone-500">${i+1}</td> <td class="px-4 py-2 border-r border-[#e4dccb] font-semibold">${esc(s.nama)}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-emerald-700">${hadir || "-"}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-amber-600">${izin || "-"}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-rose-600">${sakit || "-"}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-pink-700">${alfa || "-"}</td> <td class="text-center px-4 py-2 border-r border-[#e4dccb] font-bold text-[#1f6f54]">${bSabaq}</td> <td class="text-center px-4 py-2 border-r border-[#e4dccb] font-bold text-amber-600">${bSabqi}</td> <td class="text-center px-4 py-2 font-bold text-indigo-700">${bManzil}</td>`; list.appendChild(tr); });
 }
-function renderRekapUjianGlobal() { const h = byId("rekap-ujian-halaqah").value, k = byId("rekap-ujian-kelas").value; const allUjian = (window.records || []).filter(r => r.tipe === "ujian_semester"); const filtered = allUjian.filter(r => (!h || r.halaqah === h) && (!k || r.kelas === k)).sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)); const list = byId("rekap-ujian-list"); list.innerHTML = ""; byId("rekap-ujian-empty").classList.toggle("hidden", filtered.length > 0); filtered.forEach((u, i) => { const tr = document.createElement("tr"); tr.className = "border-b border-amber-200/50 hover:bg-amber-50/20"; let predClass = "text-indigo-700 bg-indigo-50"; if (u.status === "Roosib" || u.status === "Maqbuul") predClass = "text-rose-700 bg-rose-50"; else if (u.status.includes("Jayyid")) predClass = "text-emerald-700 bg-emerald-50"; const parts = (u.evaluasi || "").split("| Fashahah:"); const fash = parts.length > 1 ? parts[1].trim() : "-"; tr.innerHTML = ` <td class="text-center px-3 py-2 border-r border-amber-200/50 text-stone-500">${i+1}</td> <td class="px-4 py-2 border-r border-amber-200/50 font-semibold">${esc(u.nama_santri)}</td> <td class="text-center px-3 py-2 border-r border-amber-200/50 text-xs">${esc(u.kelas)}</td> <td class="text-center px-4 py-2 border-r border-amber-200/50 font-bold text-[#1f6f54] text-xs">${esc(u.surah)}</td> <td class="text-center px-3 py-2 border-r border-amber-200/50 text-xs text-stone-500">${new Date(u.tanggal).toLocaleDateString("id-ID", {day: "2-digit", month: "short"})}</td> <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(u.juz)}</td> <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(u.jumlah_baris)}</td> <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(fash)}</td> <td class="text-center px-2 py-2 border-r border-amber-200/50 font-black text-lg">${esc(u.ayat)}</td> <td class="text-center px-4 py-2"><span class="px-2 py-1 rounded text-[11px] font-bold uppercase tracking-wider ${predClass}">${esc(u.status)}</span></td>`; list.appendChild(tr); }); }
+function updateTipeUjianAdmin(record, tipeBaru, selectEl) {
+  const tipeLama = String(record.surah || "");
+  const pilihanTipe = ["UTS Tahfidz", "UAS Tahfidz"];
+
+  if (!window.currentUser || window.currentUser.role !== "Admin") {
+    selectEl.value = tipeLama;
+    showToast("Hanya admin yang dapat mengubah tipe ujian.", true);
+    return;
+  }
+  if (!record.__backendId || !pilihanTipe.includes(tipeLama) || !pilihanTipe.includes(tipeBaru)) {
+    selectEl.value = tipeLama;
+    showToast("Data atau tipe ujian tidak valid.", true);
+    return;
+  }
+  if (tipeBaru === tipeLama) return;
+  if (!confirm(`Ubah tipe ujian ${record.nama_santri} dari ${tipeLama} menjadi ${tipeBaru}?\n\nNilai, tanggal, dan catatan tidak akan diubah.`)) {
+    selectEl.value = tipeLama;
+    return;
+  }
+
+  selectEl.disabled = true;
+  window.dataSdk.update({ ...record, surah: tipeBaru }, true)
+    .then(async result => {
+      if (!result || !result.isOk) throw new Error((result && result.message) || "Gagal menyimpan perubahan.");
+      record.surah = tipeBaru;
+      if (typeof refreshData === "function") await refreshData();
+      renderRekapUjianGlobal();
+      showToast(`Tipe ujian ${record.nama_santri} berhasil diubah menjadi ${tipeBaru}.`);
+    })
+    .catch(error => {
+      selectEl.value = tipeLama;
+      showToast(error.message || "Gagal mengubah tipe ujian.", true);
+    })
+    .finally(() => {
+      if (selectEl.isConnected) selectEl.disabled = false;
+    });
+}
+
+function renderRekapUjianGlobal() {
+  const h = byId("rekap-ujian-halaqah") ? byId("rekap-ujian-halaqah").value : "";
+  const k = byId("rekap-ujian-kelas") ? byId("rekap-ujian-kelas").value : "";
+  const allUjian = (window.records || []).filter(r => r.tipe === "ujian_semester");
+  const filtered = allUjian
+    .filter(r => (!h || r.halaqah === h) && (!k || r.kelas === k))
+    .sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
+  const list = byId("rekap-ujian-list");
+  const empty = byId("rekap-ujian-empty");
+  if (!list) return;
+
+  list.innerHTML = "";
+  if (empty) empty.classList.toggle("hidden", filtered.length > 0);
+
+  const isAdmin = !!(window.currentUser && window.currentUser.role === "Admin");
+  const pilihanTipe = ["UTS Tahfidz", "UAS Tahfidz"];
+
+  filtered.forEach((u, i) => {
+    const tr = document.createElement("tr");
+    tr.className = "border-b border-amber-200/50 hover:bg-amber-50/20";
+    let predClass = "text-indigo-700 bg-indigo-50";
+    if (u.status === "Roosib" || u.status === "Maqbuul") predClass = "text-rose-700 bg-rose-50";
+    else if (String(u.status || "").includes("Jayyid")) predClass = "text-emerald-700 bg-emerald-50";
+    const parts = (u.evaluasi || "").split("| Fashahah:");
+    const fash = parts.length > 1 ? parts[1].trim() : "-";
+    const tipeUjian = String(u.surah || "-");
+
+    tr.innerHTML = `
+      <td class="text-center px-3 py-2 border-r border-amber-200/50 text-stone-500">${i + 1}</td>
+      <td class="px-4 py-2 border-r border-amber-200/50 font-semibold">${esc(u.nama_santri)}</td>
+      <td class="text-center px-3 py-2 border-r border-amber-200/50 text-xs">${esc(u.kelas)}</td>
+      <td class="text-center px-4 py-2 border-r border-amber-200/50 font-bold text-[#1f6f54] text-xs" data-column="tipe">${esc(tipeUjian)}</td>
+      <td class="text-center px-3 py-2 border-r border-amber-200/50 text-xs text-stone-500">${new Date(u.tanggal).toLocaleDateString("id-ID", { day: "2-digit", month: "short" })}</td>
+      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(u.juz)}</td>
+      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(u.jumlah_baris)}</td>
+      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(fash)}</td>
+      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-black text-lg">${esc(u.ayat)}</td>
+      <td class="text-center px-4 py-2"><span class="px-2 py-1 rounded text-[11px] font-bold uppercase tracking-wider ${predClass}">${esc(u.status)}</span></td>`;
+
+    if (isAdmin && pilihanTipe.includes(tipeUjian)) {
+      const cell = tr.querySelector('[data-column="tipe"]');
+      const select = document.createElement("select");
+      select.className = "field-input !py-1 !px-2 text-xs font-bold min-w-[132px]";
+      select.setAttribute("aria-label", `Ubah tipe ujian ${u.nama_santri}`);
+      pilihanTipe.forEach(tipe => {
+        const optionEl = document.createElement("option");
+        optionEl.value = tipe;
+        optionEl.textContent = tipe;
+        select.appendChild(optionEl);
+      });
+      select.value = tipeUjian;
+      select.addEventListener("change", () => updateTipeUjianAdmin(u, select.value, select));
+      cell.replaceChildren(select);
+    }
+
+    list.appendChild(tr);
+  });
+}
 
 function populateAdminFilters() {
     const selH = byId("admin-filter-halaqah"); const selK = byId("admin-filter-kelas");
