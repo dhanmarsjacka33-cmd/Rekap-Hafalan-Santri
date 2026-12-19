@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rhs-app-v12'; // Naikkan versi jika ada update kode
+const CACHE_NAME = 'rhs-app-v13'; // Naikkan versi jika ada update kode
 const ASSETS = [
   './',
   './index.html',
@@ -7,7 +7,8 @@ const ASSETS = [
   './js/api.js',
   './js/app.js',
   './js/fitur-baru.js',
-  './js/input-cepat.js'
+  './js/input-cepat.js',
+  './js/export-rekap-kelas.js'
 ];
 
 // Install Service Worker
