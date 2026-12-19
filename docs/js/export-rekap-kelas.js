@@ -64,7 +64,7 @@
       first: locationOf(first),
       last: locationOf(last),
       totalLines,
-      totalPages: totalLines / 15
+      totalPages: Math.ceil(totalLines / 15)
     };
   }
 
