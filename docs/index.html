@@ -284,6 +284,18 @@
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 mb-5"><div><label class="mb-1 block text-xs font-bold" for="laporan-halaqah">Halaqah</label><select id="laporan-halaqah" class="field-input filter-select"></select></div><div><label class="mb-1 block text-xs font-bold" for="laporan-kelas">Kelas</label><select id="laporan-kelas" class="field-input filter-select"></select></div><div class="lg:col-span-2"><label class="mb-1 block text-xs font-bold" for="laporan-siswa">Nama Santri</label><select id="laporan-siswa" class="field-input filter-select"></select></div><div><label class="mb-1 block text-xs font-bold" for="laporan-target">Target Sabaq (Juz)</label><input id="laporan-target" type="number" min="1" value="1" class="field-input text-xs"></div><div><label class="mb-1 block text-xs font-bold text-indigo-700" for="laporan-hafalan-saat-ini">Hafalan Saat Ini (Juz)</label><input id="laporan-hafalan-saat-ini" type="number" min="1" value="1" class="field-input text-xs border-indigo-200"></div></div>
           <div class="grid grid-cols-2 gap-3 sm:w-1/2 mb-5"><div><label class="mb-1 block text-xs font-bold" for="laporan-start">Mulai Tgl</label><input id="laporan-start" type="date" class="field-input text-xs"></div><div><label class="mb-1 block text-xs font-bold" for="laporan-end">Sampai</label><input id="laporan-end" type="date" class="field-input text-xs"></div></div>
           <div class="flex flex-wrap gap-2"><button id="generate-report-btn" type="button" class="canva-button rounded-xl px-5 py-2.5 text-sm font-bold shadow-sm">Tampilkan Rapor</button><button id="print-rapor-btn" type="button" class="hidden rounded-xl px-5 py-2.5 text-sm font-bold shadow-sm bg-red-700 text-white hover:opacity-90 inline-flex items-center gap-2"><i data-lucide="printer" style="width:16px;height:16px"></i> Cetak Rapor</button></div>
+          <div class="mt-5 rounded-xl border border-[#d8e5dd] bg-[#f7fbf8] p-4">
+            <div class="mb-3">
+              <p class="text-[10px] font-bold tracking-[.14em] text-emerald-700 uppercase">EKSPOR PER KELAS</p>
+              <h3 class="text-base font-bold text-stone-800 mt-1">Rekap Hafalan & Nilai Satu Kelas</h3>
+              <p class="text-xs text-stone-600 mt-1">Gunakan pilihan Halaqah (opsional) dan Kelas pada filter di atas. Nama santri tidak perlu dipilih.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="export-rekap-kelas-csv-btn" type="button" class="canva-button rounded-lg px-4 py-2.5 text-sm font-bold shadow-sm inline-flex items-center gap-2"><i data-lucide="file-spreadsheet" style="width:16px;height:16px"></i> Unduh Excel (CSV)</button>
+              <button id="print-rekap-kelas-btn" type="button" class="btn-outline px-4 py-2.5 text-sm inline-flex items-center gap-2"><i data-lucide="printer" style="width:16px;height:16px"></i> Cetak / Simpan PDF</button>
+            </div>
+            <p class="text-[11px] text-stone-500 mt-2">Mencakup hafalan awal dan terakhir, total halaman (15 baris = 1 halaman), serta nilai ujian terbaru per jenis ujian.</p>
+          </div>
 
           <div id="report-poster-wrapper" class="hidden mt-8 flex justify-center bg-stone-200 p-4 overflow-x-auto">
             <div id="print-area" style="width: 210mm; height: 297mm; padding: 8mm; box-sizing: border-box; background: white; font-family: 'Work Sans', 'Segoe UI', sans-serif; color: #2e2a20; display: flex; flex-direction: column; gap: 2mm; overflow: hidden;">
@@ -660,5 +672,6 @@
 <script src="./js/app.js?v=11"></script>
 <script src="./js/fitur-baru.js?v=11"></script>
 <script src="./js/input-cepat.js?v=11"></script>
+<script src="./js/export-rekap-kelas.js?v=1"></script>
 </body>
 </html>
