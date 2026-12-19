@@ -293,7 +293,7 @@
           }
         });
         [9, 17].forEach((columnNumber) => {
-          dataRow.getCell(columnNumber).numFmt = "0.00";
+          dataRow.getCell(columnNumber).numFmt = "0";
         });
         [10, 18].forEach((columnNumber) => {
           if (typeof dataRow.getCell(columnNumber).value === "number") {
