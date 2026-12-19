@@ -47,6 +47,27 @@
     };
   }
 
+
+  // Rentang hafalan dinilai secara kumulatif sampai tanggal ujian PTS/PAS.
+  // Jika ujian belum tercatat, gunakan seluruh riwayat Sabaq yang tersedia.
+  function assessmentRange(history, examRecord) {
+    const cutoff = examRecord
+      ? timestampOf(examRecord.tanggal)
+      : Number.POSITIVE_INFINITY;
+    const items = history.filter((record) => timestampOf(record.tanggal) <= cutoff);
+    const first = items[0] || null;
+    const last = items[items.length - 1] || null;
+    const totalLines = items.reduce(
+      (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
+    );
+    return {
+      first: locationOf(first),
+      last: locationOf(last),
+      totalLines,
+      totalPages: totalLines / 15
+    };
+  }
+
   function buildClassRows() {
     const halaqah = $("laporan-halaqah")?.value || "";
     const kelas = $("laporan-kelas")?.value || "";
@@ -100,6 +121,9 @@
         }
       });
 
+      const pts = assessmentRange(history, latestExams.get("uts tahfidz"));
+      const pas = assessmentRange(history, latestExams.get("uas tahfidz"));
+
       const exams = {};
       examTypes.forEach((exam) => {
         const record = latestExams.get(exam.key) || null;
@@ -121,6 +145,8 @@
         last: locationOf(last),
         totalLines,
         totalPages: (totalLines / 15).toFixed(2),
+        pts,
+        pas,
         exams
       };
     });
@@ -136,45 +162,177 @@
   const csvEscape = (value) =>
     '"' + String(value ?? "").replace(/"/g, '""') + '"';
 
-  function exportCsv() {
+  function ensureExcelJS() {
+    if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+    if (window.__rhsExcelJSPromise) return window.__rhsExcelJSPromise;
+
+    window.__rhsExcelJSPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+      script.onload = () => {
+        if (window.ExcelJS) resolve(window.ExcelJS);
+        else reject(new Error("Pustaka Excel gagal dimuat."));
+      };
+      script.onerror = () => reject(new Error("Pustaka Excel tidak dapat diunduh. Periksa koneksi internet."));
+      document.head.appendChild(script);
+    });
+    return window.__rhsExcelJSPromise;
+  }
+
+  const excelValue = (value) => {
+    if (value === undefined || value === null || value === "") return "";
+    const numeric = Number(value);
+    return Number.isFinite(numeric) && String(value).trim() !== "" ? numeric : String(value);
+  };
+
+  async function exportXlsx() {
     const result = buildClassRows();
     if (!result) return;
 
-    const headings = [
-      "No", "Nama Santri", "Kelas", "Halaqah",
-      "Tanggal Hafalan Awal", "Hafalan Awal - Juz/Jilid", "Hafalan Awal - Surat/Halaman", "Hafalan Awal - Ayat",
-      "Tanggal Hafalan Terakhir", "Hafalan Terakhir - Juz/Jilid", "Hafalan Terakhir - Surat/Halaman", "Hafalan Terakhir - Ayat",
-      "Total Baris Hafalan Baru", "Jumlah Halaman (15 baris = 1 halaman)",
-      "Tanggal UTS Tahfidz", "Nilai UTS Tahfidz", "Predikat UTS Tahfidz",
-      "Tanggal UAS Tahfidz", "Nilai UAS Tahfidz", "Predikat UAS Tahfidz",
-      "Tanggal Ujian Tahsin/Iqra", "Nilai Ujian Tahsin/Iqra", "Predikat Ujian Tahsin/Iqra"
-    ];
+    try {
+      const ExcelJS = await ensureExcelJS();
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = "Rekap Hafalan Santri";
+      workbook.subject = "Rekap nilai hafalan per kelas";
+      workbook.title = "Rekap Nilai Hafalan " + result.title;
+      workbook.created = new Date();
+      workbook.modified = new Date();
 
-    const rows = result.rows.map((row) => [
-      row.no, row.nama, row.kelas, row.halaqah,
-      row.firstDate, row.first.juz, row.first.surah, row.first.ayat,
-      row.lastDate, row.last.juz, row.last.surah, row.last.ayat,
-      row.totalLines, row.totalPages,
-      row.exams["uts tahfidz"].date, row.exams["uts tahfidz"].score, row.exams["uts tahfidz"].predicate,
-      row.exams["uas tahfidz"].date, row.exams["uas tahfidz"].score, row.exams["uas tahfidz"].predicate,
-      row.exams["ujian tahsin/iqra"].date, row.exams["ujian tahsin/iqra"].score, row.exams["ujian tahsin/iqra"].predicate
-    ]);
+      const sheet = workbook.addWorksheet("Rekap Nilai", {
+        views: [{ state: "frozen", xSplit: 2, ySplit: 3 }]
+      });
 
-    const csv = [headings, ...rows]
-      .map((row) => row.map(csvEscape).join(","))
-      .join("\r\n");
-    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const safeClass = result.kelas.replace(/[^a-z0-9._-]+/gi, "_");
-    link.href = url;
-    link.download = "rekap_hafalan_nilai_kelas_" + safeClass + "_" +
-      new Date().toLocaleDateString("en-CA") + ".csv";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-    if (typeof window.showToast === "function") window.showToast("Ekspor kelas berhasil dibuat.");
+      const topHeader = Array(19).fill(null);
+      topHeader[0] = "No";
+      topHeader[1] = "Nama Santri";
+      topHeader[2] = "PTS";
+      topHeader[10] = "PAS";
+      topHeader[18] = "Nilai Sikap";
+
+      const middleHeader = Array(19).fill(null);
+      middleHeader[2] = "Batas Terendah";
+      middleHeader[5] = "Batas Tertinggi";
+      middleHeader[8] = "Jml Hlm";
+      middleHeader[9] = "Nilai";
+      middleHeader[10] = "Batas Terendah";
+      middleHeader[13] = "Batas Tertinggi";
+      middleHeader[16] = "Jml Hlm";
+      middleHeader[17] = "Nilai";
+
+      const bottomHeader = Array(19).fill(null);
+      [
+        [2, "Juz"], [3, "Surat"], [4, "Ayat"],
+        [5, "Juz"], [6, "Surat"], [7, "Ayat"],
+        [10, "Juz"], [11, "Surat"], [12, "Ayat"],
+        [13, "Juz"], [14, "Surat"], [15, "Ayat"]
+      ].forEach(([index, label]) => { bottomHeader[index] = label; });
+
+      sheet.addRow(topHeader);
+      sheet.addRow(middleHeader);
+      sheet.addRow(bottomHeader);
+
+      [
+        "A1:A3", "B1:B3", "C1:J1", "K1:R1", "S1:S3",
+        "C2:E2", "F2:H2", "I2:I3", "J2:J3",
+        "K2:M2", "N2:P2", "Q2:Q3", "R2:R3"
+      ].forEach((range) => sheet.mergeCells(range));
+
+      const widths = [6, 28, 9, 18, 8, 9, 18, 8, 10, 10, 9, 18, 8, 9, 18, 8, 10, 10, 13];
+      widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
+
+      const border = {
+        top: { style: "thin", color: { argb: "FFD1D5DB" } },
+        left: { style: "thin", color: { argb: "FFD1D5DB" } },
+        bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
+        right: { style: "thin", color: { argb: "FFD1D5DB" } }
+      };
+
+      for (let rowNumber = 1; rowNumber <= 3; rowNumber++) {
+        const headerRow = sheet.getRow(rowNumber);
+        headerRow.height = rowNumber === 1 ? 27 : 25;
+        headerRow.eachCell({ includeEmpty: true }, (cell) => {
+          cell.border = border;
+          cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+          if (rowNumber === 1) {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F6F54" } };
+            cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+          } else if (rowNumber === 2) {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE3F0E9" } };
+            cell.font = { bold: true, color: { argb: "FF174D3B" }, size: 10 };
+          } else {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F7F4" } };
+            cell.font = { bold: true, color: { argb: "FF174D3B" }, size: 10 };
+          }
+        });
+      }
+
+      result.rows.forEach((row, index) => {
+        const ptsScore = row.exams["uts tahfidz"].score;
+        const pasScore = row.exams["uas tahfidz"].score;
+        const values = [
+          row.no, row.nama,
+          row.pts.first.juz, row.pts.first.surah, row.pts.first.ayat,
+          row.pts.last.juz, row.pts.last.surah, row.pts.last.ayat,
+          row.pts.totalPages, excelValue(ptsScore),
+          row.pas.first.juz, row.pas.first.surah, row.pas.first.ayat,
+          row.pas.last.juz, row.pas.last.surah, row.pas.last.ayat,
+          row.pas.totalPages, excelValue(pasScore),
+          null
+        ];
+        const dataRow = sheet.addRow(values);
+        dataRow.height = 22;
+        dataRow.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
+          cell.border = border;
+          cell.alignment = {
+            horizontal: columnNumber === 2 ? "left" : "center",
+            vertical: "middle",
+            wrapText: true
+          };
+          if (index % 2 === 1) {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAF8" } };
+          }
+        });
+        [9, 17].forEach((columnNumber) => {
+          dataRow.getCell(columnNumber).numFmt = "0.00";
+        });
+        [10, 18].forEach((columnNumber) => {
+          if (typeof dataRow.getCell(columnNumber).value === "number") {
+            dataRow.getCell(columnNumber).numFmt = "0";
+          }
+          dataRow.getCell(columnNumber).font = { bold: true, color: { argb: "FF174D3B" } };
+        });
+      });
+
+      sheet.pageSetup = {
+        paperSize: sheet.PAPER_SIZE_A4,
+        orientation: "landscape",
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+        margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
+      };
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const safeClass = result.kelas.replace(/[^a-z0-9._-]+/gi, "_");
+      link.href = url;
+      link.download = "rekap_nilai_kelas_" + safeClass + "_" +
+        new Date().toLocaleDateString("en-CA") + ".xlsx";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      if (typeof window.showToast === "function") window.showToast("Ekspor Excel berhasil dibuat.");
+    } catch (error) {
+      console.error("[export-rekap-kelas]", error);
+      const message = error && error.message ? error.message : "Terjadi kesalahan saat membuat Excel.";
+      if (typeof window.showToast === "function") window.showToast(message, true);
+      else alert(message);
+    }
   }
 
   function htmlEscape(value) {
@@ -254,6 +412,6 @@
 
   const csvButton = $("export-rekap-kelas-csv-btn");
   const printButton = $("print-rekap-kelas-btn");
-  if (csvButton) csvButton.addEventListener("click", exportCsv);
+  if (csvButton) csvButton.addEventListener("click", exportXlsx);
   if (printButton) printButton.addEventListener("click", printClassReport);
 })();
