@@ -95,13 +95,20 @@ window.undoPecahHalaqah = async function() {
   } catch (err) { showToastBaru('Undo gagal.', 'error'); }
 };
 
-function getRiwayatSetoran(namaSantri, limit = 5) {
-  return (window.records || []).filter(r => r.nama_santri === namaSantri && r.tipe === 'setoran_kehadiran').sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)).slice(0, limit);
+function getRiwayatSetoran(studentOrName, limit = 5) {
+  const isStudentObject = !!studentOrName && typeof studentOrName === 'object';
+  const studentId = isStudentObject ? String(studentOrName.id || '').trim() : '';
+  const studentName = isStudentObject ? studentOrName.nama : studentOrName;
+  return (window.records || []).filter(r => {
+    if (studentId && r.santri_id) return String(r.santri_id) === studentId;
+    return normalizeStudentKey(r.nama_santri) === normalizeStudentKey(studentName);
+  }).filter(r => r.tipe === 'setoran_kehadiran')
+    .sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)).slice(0, limit);
 }
 
-function renderPanelRiwayat(namaSantri) {
+function renderPanelRiwayat(studentOrName) {
   const panel = document.getElementById('panel-riwayat'); const list = document.getElementById('list-riwayat'); const btnSalin = document.getElementById('btn-salin-riwayat');
-  if (!panel) return; const riwayat = getRiwayatSetoran(namaSantri); panel.classList.remove('hidden');
+  if (!panel) return; const riwayat = getRiwayatSetoran(studentOrName); panel.classList.remove('hidden');
   if (riwayat.length === 0) { list.innerHTML = '<li class="text-stone-500 italic">Belum ada setoran.</li>'; btnSalin.classList.add('hidden'); return; }
   btnSalin.classList.remove('hidden'); btnSalin.onclick = () => prefillDariSetoranTerakhir(riwayat[0]);
   list.innerHTML = riwayat.map(r => {
@@ -149,4 +156,4 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 const originalOpenSetoran = window.openSetoran;
-if (originalOpenSetoran) { window.openSetoran = function(student) { originalOpenSetoran(student); renderPanelRiwayat(student.nama); }; }
+if (originalOpenSetoran) { window.openSetoran = function(student) { originalOpenSetoran(student); renderPanelRiwayat(student); }; }
