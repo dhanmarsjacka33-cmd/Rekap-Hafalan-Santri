@@ -104,6 +104,11 @@ function findMasterStudentByName(name) {
   const key = normalizeStudentKey(name);
   if (!key || !Array.isArray(window.masterSantri)) return null;
   const matches = window.masterSantri.filter(s => normalizeStudentKey(s.nama) === key);
+  // Master can retain a Nonaktif historical row beside the current Aktif row.
+  // Prefer one unique Aktif identity; never guess if more than one Aktif row matches.
+  const activeMatches = matches.filter(s => normalizeStudentKey(s.status || "Aktif") === "aktif");
+  if (activeMatches.length === 1) return activeMatches[0];
+  if (activeMatches.length > 1) return null;
   return matches.length === 1 ? matches[0] : null;
 }
 function findActiveStudentByName(name) {
