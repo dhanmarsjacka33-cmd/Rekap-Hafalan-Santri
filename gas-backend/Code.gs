@@ -397,7 +397,14 @@ function createRecord(data) {
     const idCol = getSantriIdColumn_(sheet);
     if (idCol) {
       while (row.length < idCol) row.push('');
-      row[idCol - 1] = resolveMasterSantriIdByName_(data.nama_santri);
+      const suppliedSantriId = String(data.santri_id || '').trim();
+      if (suppliedSantriId) {
+        const verifiedSantriId = validateMasterSantriId_(suppliedSantriId);
+        if (!verifiedSantriId) return err('Santri ID tidak ditemukan atau tidak unik di Master_Santri.');
+        row[idCol - 1] = verifiedSantriId;
+      } else {
+        row[idCol - 1] = resolveMasterSantriIdByName_(data.nama_santri);
+      }
     }
     sheet.appendRow(row);
     return ok({ id: id, santri_id: idCol ? row[idCol - 1] : '' });
@@ -456,6 +463,13 @@ function processBulkAttendance(attendances) {
     const sheet = getDbSheet();
     const rows = sheet.getDataRange().getValues();
     const idCol = getSantriIdColumn_(sheet);
+    const invalidSantriIds = (attendances || []).map(att => String(att.santri_id || att.santriId || '').trim())
+      .filter(id => id && !validateMasterSantriId_(id));
+    if (invalidSantriIds.length) {
+      return err('Ada Santri ID yang tidak valid di daftar presensi. Tidak ada perubahan yang diterapkan.', {
+        invalidSantriIds: [...new Set(invalidSantriIds)]
+      });
+    }
     let updatedCount = 0, addedCount = 0, skippedCount = 0;
 
     attendances.forEach(att => {
@@ -1262,6 +1276,16 @@ function getSantriIdColumn_(sheet) {
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   const idx = headers.map(normalizeIdentityMigrationValue_).indexOf('santri id');
   return idx >= 0 ? idx + 1 : 0;
+}
+
+function validateMasterSantriId_(id) {
+  const key = String(id || '').trim();
+  if (!key) return '';
+  const master = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_SANTRI);
+  if (!master || master.getLastRow() < 2) return '';
+  const matches = master.getDataRange().getValues().slice(1)
+    .filter(r => String(r[0] || '').trim() === key);
+  return matches.length === 1 ? key : '';
 }
 
 function resolveMasterSantriIdByName_(nama) {
