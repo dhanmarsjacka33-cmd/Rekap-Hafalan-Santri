@@ -130,20 +130,29 @@
     };
   }
 
-  // PAS: setoran Sabaq pertama semester berjalan sampai setoran terakhir
-  // pada atau sebelum tanggal ujian PAS.
-  function assessmentRange(history, examRecord) {
+  const isSetoranRecord = (record) =>
+    ["setoran_kehadiran", "setoran"].includes(
+      String(record?.tipe || "").trim().toLowerCase()
+    );
+
+  // Batas lokasi mengikuti setoran pertama/terakhir, tanpa mensyaratkan
+  // kategori Sabaq. Total halaman tetap hanya menghitung Sabaq.
+  function assessmentRange(allHistory, sabaqHistory, examRecord) {
     if (!examRecord || !dateKeyOf(examRecord.tanggal)) return emptyAssessmentRange();
 
     const startKey = semesterStartKey(examRecord.tanggal);
     const cutoffKey = dateKeyOf(examRecord.tanggal);
-    const items = history.filter((record) => {
+    const periodItems = allHistory.filter((record) => {
       const key = dateKeyOf(record.tanggal);
       return key && key >= startKey && key <= cutoffKey;
     });
-    const first = items[0] || null;
-    const last = items[items.length - 1] || null;
-    const totalLines = items.reduce(
+    const countedItems = sabaqHistory.filter((record) => {
+      const key = dateKeyOf(record.tanggal);
+      return key && key >= startKey && key <= cutoffKey;
+    });
+    const first = periodItems[0] || null;
+    const last = periodItems[periodItems.length - 1] || null;
+    const totalLines = countedItems.reduce(
       (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
     );
     return {
@@ -156,9 +165,9 @@
     };
   }
 
-  // PTS: mulai dari setoran pertama semester berjalan dan berakhir pada
-  // setoran terakhir di bulan Oktober (tidak memasukkan setoran setelah ujian).
-  function ptsRange(history, utsRecord) {
+  // PTS: batas lokasi memakai semua setoran semester berjalan sampai
+  // setoran terakhir Oktober (atau tanggal UTS jika lebih awal).
+  function ptsRange(allHistory, sabaqHistory, utsRecord) {
     if (!utsRecord || !dateKeyOf(utsRecord.tanggal)) return emptyAssessmentRange();
 
     const startKey = semesterStartKey(utsRecord.tanggal);
@@ -168,18 +177,22 @@
     const examKey = dateKeyOf(utsRecord.tanggal);
     const endKey = examKey < octoberEndKey ? examKey : octoberEndKey;
 
-    const semesterItems = history.filter((record) => {
+    const periodItems = allHistory.filter((record) => {
       const key = dateKeyOf(record.tanggal);
       return key && key >= startKey && key <= endKey;
     });
-    const octoberItems = semesterItems.filter((record) => {
+    const octoberItems = periodItems.filter((record) => {
       const key = dateKeyOf(record.tanggal);
       return key >= octoberStartKey && key <= endKey;
     });
+    const countedItems = sabaqHistory.filter((record) => {
+      const key = dateKeyOf(record.tanggal);
+      return key && key >= startKey && key <= endKey;
+    });
 
-    const first = semesterItems[0] || null;
+    const first = periodItems[0] || null;
     const last = octoberItems[octoberItems.length - 1] || null;
-    const totalLines = semesterItems.reduce(
+    const totalLines = countedItems.reduce(
       (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
     );
     return {
@@ -226,21 +239,24 @@
 
     const records = window.records;
     const rows = students.map((student, index) => {
-      // Selaras dengan rapor individu: batas awal/akhir memakai setoran Sabaq.
+      // Batas awal/akhir memakai semua jenis setoran, karena kategori
+      // Sabaq baru diterapkan di tengah periode. Halaman tetap menghitung Sabaq.
       const studentKey = normalizeName(student.nama);
-      const history = records
+      const allHistory = records
         .filter((record) =>
-          String(record.tipe || "").trim().toLowerCase() === "setoran_kehadiran" &&
-          normalizeName(record.nama_santri) === studentKey &&
-          categoryOf(record.evaluasi) === "Sabaq"
+          isSetoranRecord(record) &&
+          normalizeName(record.nama_santri) === studentKey
         )
         .sort((a, b) =>
           dateKeyOf(a.tanggal).localeCompare(dateKeyOf(b.tanggal)) ||
           timestampOf(a.tanggal) - timestampOf(b.tanggal)
         );
+      const history = allHistory.filter((record) =>
+        categoryOf(record.evaluasi) === "Sabaq"
+      );
 
-      const first = history[0] || null;
-      const last = history[history.length - 1] || null;
+      const first = allHistory[0] || null;
+      const last = allHistory[allHistory.length - 1] || null;
       const totalLines = history.reduce(
         (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
       );
@@ -258,8 +274,8 @@
         }
       });
 
-      const pts = ptsRange(history, latestExams.get("uts tahfidz"));
-      const pas = assessmentRange(history, latestExams.get("uas tahfidz"));
+      const pts = ptsRange(allHistory, history, latestExams.get("uts tahfidz"));
+      const pas = assessmentRange(allHistory, history, latestExams.get("uas tahfidz"));
 
       const exams = {};
       examTypes.forEach((exam) => {
