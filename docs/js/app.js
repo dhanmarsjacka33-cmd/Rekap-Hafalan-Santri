@@ -166,6 +166,7 @@ function applyRole() {
   if (!window.currentUser) return;
   if (byId("user-name-display")) byId("user-name-display").textContent = window.currentUser.username;
   if (byId("user-role-display")) byId("user-role-display").textContent = window.currentUser.role;
+  if (byId("nav-laporan")) byId("nav-laporan").style.display = "";
   if (byId("nav-guru")) byId("nav-guru").style.display = window.currentUser.role === 'Guru' ? 'none' : '';
   if (byId("nav-bottom-guru")) byId("nav-bottom-guru").style.display = window.currentUser.role === 'Guru' ? 'none' : '';
 
@@ -178,6 +179,11 @@ function applyRole() {
       const selH = byId("f-halaqah");
       if(selH) selH.value = window.currentUser.halaqah;
       if(selH) selH.disabled = true;
+      if (!String(window.currentUser.halaqah || "").trim() && typeof showToast === "function") {
+        showToast("Akun Guru belum memiliki penugasan Halaqah. Hubungi Admin.", true);
+      }
+      populateReportHalaqahFilter();
+      populateClassFilters();
       renderAll();
     }, 500);
   }
@@ -273,16 +279,67 @@ function populateAllFilters() {
   populateHalaqahSelect(byId("riwayat-filter-halaqah"), "Semua halaqah", hH); 
   populateHalaqahSelect(byId("rekap-halaqah"), "Semua halaqah", gH); 
   populateHalaqahSelect(byId("rekap-ujian-halaqah"), "Semua halaqah", uH); 
-  populateHalaqahSelect(byId("laporan-halaqah"), "-- Semua Halaqah --", byId("laporan-halaqah").value); 
+  populateReportHalaqahFilter(); 
   populateHalaqahSelect(byId("prog-halaqah"), "Semua halaqah", pH); 
   populateClassFilters(); populateHistoryNames(); 
 }
 function populateHalaqahSelect(sel, placeholder, cur) { clearSelect(sel, placeholder); halaqahList().forEach(h => option(sel, h.nama, `${h.nama} · ${h.guru}`)); if ([...sel.options].some(o => o.value === cur)) sel.value = cur; if (sel.id === "f-halaqah") { const dl = byId("halaqah-datalist"); if (dl) { dl.innerHTML = ""; halaqahList().forEach(h => option(dl, h.nama, h.nama)); } const tH = byId("mutasi-tujuan-halaqah"); if (tH) { clearSelect(tH, "-- Pilih Halaqah Tujuan --"); halaqahList().forEach(h => option(tH, h.nama, h.nama)); } } }
+
+function assignedReportHalaqah() {
+  if (!window.currentUser || window.currentUser.role !== "Guru") return "";
+  return String(window.currentUser.halaqah || "").trim();
+}
+function populateReportHalaqahFilter() {
+  const sel = byId("laporan-halaqah");
+  if (!sel) return;
+  if (!window.currentUser || window.currentUser.role !== "Guru") {
+    const current = sel.value;
+    populateHalaqahSelect(sel, "-- Semua Halaqah --", current);
+    sel.disabled = false;
+    return;
+  }
+  const assigned = assignedReportHalaqah();
+  const group = halaqahList().find((item) => String(item.nama || "").trim() === assigned);
+  clearSelect(sel, assigned ? "Halaqah Anda" : "Penugasan Halaqah belum tersedia");
+  if (group) {
+    option(sel, group.nama, group.nama + " · " + group.guru);
+    sel.value = group.nama;
+  }
+  sel.disabled = true;
+}
+
 function classesFor(h) { return [...new Set(studentList().filter(s => !h || getHalaqahName(s) === h).map(s => s.kelas).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id", {numeric: true})); }
 function populateClassSelect(sel, h, cur, ph) { clearSelect(sel, ph); classesFor(h).forEach(k => option(sel, k, `Kelas ${k}`)); if ([...sel.options].some(o => o.value === cur)) sel.value = cur; }
-function populateClassFilters() { populateClassSelect(byId("f-kelas"), byId("f-halaqah").value, byId("f-kelas").value, "Semua kelas"); populateClassSelect(byId("leaderboard-kelas"), byId("leaderboard-halaqah").value, byId("leaderboard-kelas").value, "Semua kelas"); populateClassSelect(byId("riwayat-filter-kelas"), byId("riwayat-filter-halaqah").value, byId("riwayat-filter-kelas").value, "Semua kelas"); populateClassSelect(byId("rekap-kelas"), byId("rekap-halaqah").value, byId("rekap-kelas").value, "Semua kelas"); populateClassSelect(byId("rekap-ujian-kelas"), byId("rekap-ujian-halaqah").value, byId("rekap-ujian-kelas").value, "Semua kelas"); populateClassSelect(byId("laporan-kelas"), byId("laporan-halaqah").value, byId("laporan-kelas").value, "Semua kelas"); populateClassSelect(byId("prog-kelas"), byId("prog-halaqah").value, byId("prog-kelas").value, "Semua kelas"); populateLaporanSiswa(); }
+function populateClassFilters() {
+  populateClassSelect(byId("f-kelas"), byId("f-halaqah").value, byId("f-kelas").value, "Semua kelas");
+  populateClassSelect(byId("leaderboard-kelas"), byId("leaderboard-halaqah").value, byId("leaderboard-kelas").value, "Semua kelas");
+  populateClassSelect(byId("riwayat-filter-kelas"), byId("riwayat-filter-halaqah").value, byId("riwayat-filter-kelas").value, "Semua kelas");
+  populateClassSelect(byId("rekap-kelas"), byId("rekap-halaqah").value, byId("rekap-kelas").value, "Semua kelas");
+  populateClassSelect(byId("rekap-ujian-kelas"), byId("rekap-ujian-halaqah").value, byId("rekap-ujian-kelas").value, "Semua kelas");
+  const isGuru = !!(window.currentUser && window.currentUser.role === "Guru");
+  const reportHalaqah = isGuru
+    ? (assignedReportHalaqah() || "__PENUGASAN_BELUM_ADA__")
+    : byId("laporan-halaqah").value;
+  populateClassSelect(byId("laporan-kelas"), reportHalaqah, byId("laporan-kelas").value, "Semua kelas");
+  populateClassSelect(byId("prog-kelas"), byId("prog-halaqah").value, byId("prog-kelas").value, "Semua kelas");
+  populateLaporanSiswa();
+}
 function populateHistoryNames() { const selR = byId("riwayat-filter-nama"), curR = selR.value; const hR = byId("riwayat-filter-halaqah").value, kR = byId("riwayat-filter-kelas").value; const selP = byId("prog-nama"), curP = selP.value; const hP = byId("prog-halaqah").value, kP = byId("prog-kelas").value; const allLogs = window.records ? window.records.filter(r => r.tipe === "setoran_kehadiran" || r.tipe === "kehadiran" || r.tipe === "ujian_semester") : []; const namesR = [...new Set(allLogs.filter(r => (!hR || r.halaqah === hR) && (!kR || r.kelas === kR)).map(r => r.nama_santri).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id")); clearSelect(selR, "Semua nama"); namesR.forEach(n => option(selR, n, n)); if ([...selR.options].some(o => o.value === curR)) selR.value = curR; const namesP = [...new Set(allLogs.filter(r => (!hP || r.halaqah === hP) && (!kP || r.kelas === kP)).map(r => r.nama_santri).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id")); clearSelect(selP, "Semua nama"); namesP.forEach(n => option(selP, n, n)); if ([...selP.options].some(o => o.value === curP)) selP.value = curP; }
-function populateLaporanSiswa() { const sel = byId("laporan-siswa"), cur = sel.value; const h = byId("laporan-halaqah").value, k = byId("laporan-kelas").value; const students = studentList().filter(s => (!h || getHalaqahName(s) === h) && (!k || s.kelas === k)).sort((a, b) => a.nama.localeCompare(b.nama, "id")); clearSelect(sel, "-- Pilih Siswa --"); students.forEach(s => option(sel, s.nama, s.nama)); if ([...sel.options].some(o => o.value === cur)) sel.value = cur; }
+function populateLaporanSiswa() {
+  const sel = byId("laporan-siswa");
+  if (!sel) return;
+  const cur = sel.value;
+  const isGuru = !!(window.currentUser && window.currentUser.role === "Guru");
+  const h = isGuru ? assignedReportHalaqah() : byId("laporan-halaqah").value;
+  const k = byId("laporan-kelas").value;
+  const students = studentList()
+    .filter(s => isGuru ? !!h && getHalaqahName(s) === h : (!h || getHalaqahName(s) === h))
+    .filter(s => !k || s.kelas === k)
+    .sort((a, b) => a.nama.localeCompare(b.nama, "id"));
+  clearSelect(sel, "-- Pilih Siswa --");
+  students.forEach(s => option(sel, s.nama, s.nama));
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
 function filteredStudents() { 
   const h = byId("f-halaqah").value; 
   const k = byId("f-kelas").value; 
@@ -1048,6 +1105,11 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
     alert("❌ Santri '" + nama + "' tidak ditemukan di master.");
     return;
   }
+  if (window.currentUser && window.currentUser.role === "Guru" &&
+      (!assignedReportHalaqah() || student.halaqah !== assignedReportHalaqah())) {
+    alert("Guru hanya dapat melihat rapor santri pada halaqah penugasannya.");
+    return;
+  }
   const all = (window.records || []).filter(r => r.nama_santri === nama && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end));
 
   const hadir = all.filter(r => (r.kehadiran === "Hadir" || r.tipe === "setoran_kehadiran") && r.tipe !== "ujian_semester").length; 
@@ -1260,7 +1322,14 @@ if (byId("f-surah")) byId("f-surah").addEventListener("change", populateAyat);
 if (byId("f-baris")) byId("f-baris").addEventListener("change", () => byId("f-baris-custom").classList.toggle("hidden", byId("f-baris").value !== "custom"));
 if (byId("close-setoran")) byId("close-setoran").addEventListener("click", () => byId("setoran-panel").classList.add("hidden"));
 if (byId("close-ujian")) byId("close-ujian").addEventListener("click", () => byId("ujian-panel").classList.add("hidden"));
-if (byId("laporan-halaqah")) byId("laporan-halaqah").addEventListener("change", () => { populateClassFilters(); });
+if (byId("laporan-halaqah")) byId("laporan-halaqah").addEventListener("change", () => {
+  if (window.currentUser && window.currentUser.role === "Guru") {
+    populateReportHalaqahFilter();
+    populateClassFilters();
+    return;
+  }
+  populateClassFilters();
+});
 if (byId("laporan-kelas")) byId("laporan-kelas").addEventListener("change", populateLaporanSiswa);
 
 const setTabStyle = (activeId) => { ["tab-leaderboard-quran","tab-leaderboard-iqra","tab-leaderboard-ujian","tab-leaderboard-wanted","tab-leaderboard-kandidat"].forEach(id => { const el = byId(id); if (!el) return; if (id === activeId) { if (id === "tab-leaderboard-wanted") el.className = "px-4 py-1.5 text-xs font-semibold rounded-full bg-rose-700 text-white shadow-sm transition-all"; else if (id === "tab-leaderboard-kandidat") el.className = "px-4 py-1.5 text-xs font-semibold rounded-full bg-indigo-600 text-white shadow-sm transition-all"; else el.className = "px-4 py-1.5 text-xs font-semibold rounded-full bg-[#1f6f54] text-white transition-all"; } else { if (id === "tab-leaderboard-wanted") el.className = "px-4 py-1.5 text-xs font-semibold rounded-full bg-rose-50 text-rose-800 border border-rose-200 transition-all hover:bg-rose-100 flex items-center gap-1"; else if (id === "tab-leaderboard-kandidat") el.className = "px-4 py-1.5 text-xs font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 transition-all hover:bg-indigo-100 flex items-center gap-1"; else el.className = "px-4 py-1.5 text-xs font-semibold rounded-full bg-[#f3eee2] text-[#4a4436] transition-all"; } }); };
