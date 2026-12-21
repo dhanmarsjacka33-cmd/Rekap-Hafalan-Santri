@@ -108,7 +108,7 @@ function findMasterStudentByName(name) {
   const matches = window.masterSantri.filter(s => normalizeStudentKey(s.nama) === key);
   // Master can retain a Nonaktif historical row beside the current Aktif row.
   // Prefer one unique Aktif identity; never guess if more than one Aktif row matches.
-  const activeMatches = matches.filter(s => normalizeStudentKey(s.status || "Aktif") === "aktif");
+  const activeMatches = matches.filter(s => normalizeStudentKey(s.status) === "aktif");
   if (activeMatches.length === 1) return activeMatches[0];
   if (activeMatches.length > 1) return null;
   return matches.length === 1 ? matches[0] : null;
@@ -119,13 +119,16 @@ function findMasterStudentById(id) {
   const matches = window.masterSantri.filter(s => String(s.id || "").trim() === key);
   return matches.length === 1 ? matches[0] : null;
 }
-function findActiveStudentForRecord(record) {
+function findMasterStudentForRecord(record) {
   const id = String(record && record.santri_id || "").trim();
-  if (id) {
-    const student = findMasterStudentById(id);
-    return student && normalizeStudentKey(student.status || "Aktif") === "aktif" ? student : null;
+  return id ? findMasterStudentById(id) : findMasterStudentByName(record && record.nama_santri);
+}
+function findActiveStudentForRecord(record) {
+  const student = findMasterStudentForRecord(record);
+  if (String(record && record.santri_id || "").trim()) {
+    return student && normalizeStudentKey(student.status) === "aktif" ? student : null;
   }
-  return findActiveStudentByName(record && record.nama_santri);
+  return student && normalizeStudentKey(student.status || "Aktif") === "aktif" ? student : null;
 }
 function studentIdentityKey(student) {
   const id = String(student && student.id || "").trim();
@@ -466,7 +469,7 @@ function renderRoster() {
 async function saveAttendance(student, input) { const isoDate = getIsoForDate(getActiveDate()); const payload = { santri_id: student.id, nama_santri: student.nama, kelas: student.kelas, halaqah: getHalaqahName(student), tanggal: isoDate, tipe: "kehadiran", kehadiran: input.value, user: window.currentUser.username }; input.disabled = true; await window.dataSdk.bulkAttendance([payload]); input.disabled = false; }
 
 window.openSetoran = function(student) {
-  selectedStudent = student; byId("selected-student").textContent = student.nama; byId("selected-meta").textContent = `${getHalaqahName(student)} · Kelas ${student.kelas}`; byId("f-tanggal-setoran").value = getActiveDate(); byId("ujian-panel").classList.add("hidden"); byId("setoran-panel").classList.remove("hidden"); const sel = byId("f-tipe-setoran"); if (sel) { sel.value = "Al-Quran"; sel.dispatchEvent(new Event("change")); } byId("setoran-panel").scrollIntoView({behavior: "smooth", block: "start"}); if (typeof window.renderPanelRiwayat === 'function') window.renderPanelRiwayat(student.nama);
+  selectedStudent = student; byId("selected-student").textContent = student.nama; byId("selected-meta").textContent = `${getHalaqahName(student)} · Kelas ${student.kelas}`; byId("f-tanggal-setoran").value = getActiveDate(); byId("ujian-panel").classList.add("hidden"); byId("setoran-panel").classList.remove("hidden"); const sel = byId("f-tipe-setoran"); if (sel) { sel.value = "Al-Quran"; sel.dispatchEvent(new Event("change")); } byId("setoran-panel").scrollIntoView({behavior: "smooth", block: "start"}); if (typeof window.renderPanelRiwayat === 'function') window.renderPanelRiwayat(student);
 };
 function openUjian(student) { selectedStudent = student; byId("ujian-selected-student").textContent = student.nama; byId("ujian-selected-meta").textContent = `${getHalaqahName(student)} · Kelas ${student.kelas}`; byId("u-tanggal").value = getActiveDate(); byId("setoran-panel").classList.add("hidden"); byId("ujian-panel").classList.remove("hidden"); byId("ujian-panel").scrollIntoView({behavior: "smooth", block: "start"}); }
 
@@ -732,7 +735,7 @@ function renderRekapUjianGlobal() {
   );
 
   const filtered = allUjian.map(record => {
-    const student = findActiveStudentForRecord(record) || findMasterStudentByName(record.nama_santri);
+    const student = findMasterStudentForRecord(record);
     return {
       record,
       student,
