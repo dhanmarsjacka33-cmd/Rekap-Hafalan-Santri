@@ -36,7 +36,7 @@
 
   const normalizeName = (value) => String(value || "")
     .normalize("NFKC")
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
     .toLocaleLowerCase("id");
 
@@ -45,7 +45,7 @@
     .toLocaleLowerCase("id")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
-    .replace(/\\s+/g, " ");
+    .replace(/\s+/g, " ");
 
   function examTypeOf(record) {
     const rawLabel = record?.surah || record?.jenis_ujian ||
@@ -53,11 +53,11 @@
     let label = normalizeLabel(rawLabel);
     if (!label) label = normalizeLabel(String(record?.evaluasi || "").split("|")[0]);
 
-    if (/\\b(uts|pts|midterm)\\b/.test(label) ||
+    if (/\b(uts|pts|midterm)\b/.test(label) ||
         label.includes("ujian tengah semester") ||
         label.includes("penilaian tengah semester")) return "uts tahfidz";
 
-    if (/\\b(uas|pas|final)\\b/.test(label) ||
+    if (/\b(uas|pas|final)\b/.test(label) ||
         label.includes("ujian akhir semester") ||
         label.includes("penilaian akhir semester")) return "uas tahfidz";
 
@@ -72,7 +72,7 @@
     if (stored !== undefined) return displayValue(stored);
 
     const fashahahMatch = String(record?.evaluasi || "")
-      .match(/Fashahah:\\s*([0-9]+(?:[.,][0-9]+)?)/i);
+      .match(/Fashahah:\s*([0-9]+(?:[.,][0-9]+)?)/i);
     const kelancaran = Number(record?.juz);
     const tajwid = Number(record?.jumlah_baris);
     const fashahah = fashahahMatch ? Number(fashahahMatch[1].replace(",", ".")) : NaN;
@@ -84,7 +84,7 @@
 
   function dateKeyOf(value) {
     const raw = String(value || "");
-    const exactDate = raw.match(/^(\\d{4}-\\d{2}-\\d{2})/);
+    const exactDate = raw.match(/^(\d{4}-\d{2}-\d{2})/);
     if (exactDate) return exactDate[1];
     const date = new Date(value || "");
     if (!Number.isFinite(date.getTime())) return "";
@@ -606,7 +606,7 @@
 
   function localDateKey(value) {
     const raw = String(value || "");
-    const exactDate = raw.match(/^(\\d{4}-\\d{2}-\\d{2})/);
+    const exactDate = raw.match(/^(\d{4}-\d{2}-\d{2})/);
     if (exactDate) return exactDate[1];
     const date = new Date(value || "");
     if (!Number.isFinite(date.getTime())) return "";
