@@ -403,7 +403,41 @@ function populateClassFilters() {
   populateClassSelect(byId("prog-kelas"), byId("prog-halaqah").value, byId("prog-kelas").value, "Semua kelas");
   populateLaporanSiswa();
 }
-function populateHistoryNames() { const selR = byId("riwayat-filter-nama"), curR = selR.value; const hR = byId("riwayat-filter-halaqah").value, kR = byId("riwayat-filter-kelas").value; const selP = byId("prog-nama"), curP = selP.value; const hP = byId("prog-halaqah").value, kP = byId("prog-kelas").value; const allLogs = window.records ? window.records.filter(r => r.tipe === "setoran_kehadiran" || r.tipe === "kehadiran" || r.tipe === "ujian_semester") : []; const namesR = [...new Set(allLogs.filter(r => (!hR || r.halaqah === hR) && (!kR || r.kelas === kR)).map(r => r.nama_santri).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id")); clearSelect(selR, "Semua nama"); namesR.forEach(n => option(selR, n, n)); if ([...selR.options].some(o => o.value === curR)) selR.value = curR; const namesP = [...new Set(allLogs.filter(r => (!hP || r.halaqah === hP) && (!kP || r.kelas === kP)).map(r => r.nama_santri).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id")); clearSelect(selP, "Semua nama"); namesP.forEach(n => option(selP, n, n)); if ([...selP.options].some(o => o.value === curP)) selP.value = curP; }
+function populateHistoryNames() {
+  const selR = byId("riwayat-filter-nama"), curR = selR.value;
+  const hR = byId("riwayat-filter-halaqah").value, kR = byId("riwayat-filter-kelas").value;
+  const selP = byId("prog-nama"), curP = selP.value;
+  const hP = byId("prog-halaqah").value, kP = byId("prog-kelas").value;
+  const allLogs = window.records ? window.records.filter(r =>
+    r.tipe === "setoran_kehadiran" || r.tipe === "kehadiran" || r.tipe === "ujian_semester"
+  ) : [];
+  const namesR = [...new Set(allLogs
+    .filter(r => (!hR || r.halaqah === hR) && (!kR || r.kelas === kR))
+    .map(r => r.nama_santri).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "id"));
+  clearSelect(selR, "Semua nama");
+  namesR.forEach(n => option(selR, n, n));
+  if ([...selR.options].some(o => o.value === curR)) selR.value = curR;
+
+  const progressOptions = new Map();
+  allLogs.forEach(record => {
+    const currentStudent = findActiveStudentForRecord(record);
+    const currentHall = currentStudent ? getHalaqahName(currentStudent) : record.halaqah;
+    const currentClass = currentStudent ? currentStudent.kelas : record.kelas;
+    if ((hP && currentHall !== hP) || (kP && currentClass !== kP)) return;
+    const key = currentStudent
+      ? studentIdentityKey(currentStudent)
+      : "name:" + normalizeStudentKey(record.nama_santri);
+    if (!key || key === "name:") return;
+    if (!progressOptions.has(key)) {
+      progressOptions.set(key, currentStudent ? currentStudent.nama : record.nama_santri);
+    }
+  });
+  const namesP = [...progressOptions.entries()].sort((a, b) => a[1].localeCompare(b[1], "id"));
+  clearSelect(selP, "Semua nama");
+  namesP.forEach(([key, label]) => option(selP, key, label));
+  if ([...selP.options].some(o => o.value === curP)) selP.value = curP;
+}
 function populateLaporanSiswa() {
   const sel = byId("laporan-siswa");
   if (!sel) return;
@@ -535,7 +569,17 @@ function renderStats() {
 }
 function renderProgressionChart() {
   if (typeof Chart === 'undefined') return; const h = byId("prog-halaqah").value, k = byId("prog-kelas").value, n = byId("prog-nama").value; const start = byId("prog-start").value, end = byId("prog-end").value; const acts = activityRecords().filter(r => r.tipe === "setoran_kehadiran");
-  const filteredActs = acts.filter(r => { const d = dateKey(r.tanggal); return (!h || r.halaqah === h) && (!k || r.kelas === k) && (!n || r.nama_santri === n) && (!start || d >= start) && (!end || d <= end); }).sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal));
+  const filteredActs = acts.filter(r => {
+    const d = dateKey(r.tanggal);
+    const currentStudent = findActiveStudentForRecord(r);
+    const recordKey = currentStudent
+      ? studentIdentityKey(currentStudent)
+      : "name:" + normalizeStudentKey(r.nama_santri);
+    const currentHall = currentStudent ? getHalaqahName(currentStudent) : r.halaqah;
+    const currentClass = currentStudent ? currentStudent.kelas : r.kelas;
+    return (!h || currentHall === h) && (!k || currentClass === k) &&
+      (!n || recordKey === n) && (!start || d >= start) && (!end || d <= end);
+  }).sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal));
   if (filteredActs.length === 0) { byId("progressionChart").classList.add("hidden"); byId("prog-empty").classList.remove("hidden"); return; }
   byId("progressionChart").classList.remove("hidden"); byId("prog-empty").classList.add("hidden"); const dateMap = new Map();
   filteredActs.forEach(r => { const d = dateKey(r.tanggal); const cat = parseCat(r.evaluasi); const baris = Number(r.jumlah_baris) || 0; if (!dateMap.has(d)) dateMap.set(d, { sabaq: 0, sabqi: 0, manzil: 0 }); const obj = dateMap.get(d); if (cat === "Sabaq") obj.sabaq += baris; else if(cat === "Sabqi") obj.sabqi += baris; else obj.manzil += baris; });
