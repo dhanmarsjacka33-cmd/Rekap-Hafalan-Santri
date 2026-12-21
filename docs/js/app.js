@@ -74,7 +74,10 @@ function buildRecentExamMap(days = 14) {
 }
 function getRecentExamDate(student, recentExamData) {
   const key = studentIdentityKey(student);
-  return recentExamData && recentExamData.latestByStudent ? (recentExamData.latestByStudent.get(key) || "") : "";
+  if (!recentExamData || !recentExamData.latestByStudent) return "";
+  const byId = recentExamData.latestByStudent.get(key);
+  const byName = recentExamData.latestByStudent.get("name:" + normalizeStudentKey(student && student.nama));
+  return byId || byName || "";
 }
 function formatRecentExamDate(value) {
   if (!value) return "";
@@ -522,7 +525,12 @@ function renderStats() {
     if (setoranList.length > 0) { finalStatus = "Hadir"; setoranList.forEach(r => { if (r.status === "Lancar") lancar++; else if (r.status === "Perlu Perbaikan") perbaikan++; else if (r.status === "Diulang") diulang++; if (parseCat(r.evaluasi) === "Sabaq") totalBaris += (Number(r.jumlah_baris) || 0); }); } else if (kehadiranList.length > 0) { finalStatus = kehadiranList[kehadiranList.length - 1].kehadiran; }
     if (finalStatus === "Hadir") hadir++; else if (finalStatus === "Sakit") sakit++; else if (finalStatus === "Izin") izin++; else alfa++;
   });
-  const h = byId("f-halaqah").value, k = byId("f-kelas").value; const allUjian = (window.records || []).filter(r => r.tipe === "ujian_semester" && (!h || r.halaqah === h) && (!k || r.kelas === k));
+  const selectedStudentIds = new Set(students.map(s => String(s.id || "")).filter(Boolean));
+  const allUjian = (window.records || []).filter(r => {
+    if (r.tipe !== "ujian_semester") return false;
+    if (r.santri_id) return selectedStudentIds.has(String(r.santri_id));
+    return students.some(s => recordBelongsToStudent(r, s));
+  });
   byId("stat-santri").textContent = students.length; byId("stat-hadir").textContent = hadir; byId("stat-baris").textContent = totalBaris; renderCharts(hadir, sakit, izin, alfa, lancar, perbaikan, diulang, allUjian);
 }
 function renderProgressionChart() {
@@ -904,7 +912,8 @@ async function initCalendar() { await ensureCalendarLoaded(); if (typeof FullCal
 function teacherActivityRows() {
   const halls = halaqahList();
   const activeStudents = studentList();
-  const studentHall = new Map(activeStudents.map(s => [String(s.nama || '').trim().toLowerCase(), s.halaqah]));
+  const studentHall = new Map(activeStudents.map(s => [normalizeStudentKey(s.nama), s.halaqah]));
+  const studentHallById = new Map(activeStudents.map(s => [String(s.id || ''), s.halaqah]).filter(([id]) => id));
   const aktivitasMutabaah = (window.records || []).filter(r => ['setoran', 'setoran_kehadiran', 'ujian_semester'].includes(String(r.tipe || '').trim().toLowerCase()));
   const dayKey = r => dateKey(r.tanggal);
   const validRows = aktivitasMutabaah.filter(r => dayKey(r));
@@ -915,7 +924,8 @@ function teacherActivityRows() {
     const hallName = String(h.nama || '').trim();
     const hallRecords = validRows.filter(r => {
       const recordedHall = String(r.halaqah || '').trim();
-      const mappedHall = studentHall.get(String(r.nama_santri || '').trim().toLowerCase()) || '';
+      const mappedHall = (r.santri_id && studentHallById.get(String(r.santri_id))) ||
+        studentHall.get(normalizeStudentKey(r.nama_santri)) || '';
       return recordedHall === hallName || (!recordedHall && mappedHall === hallName);
     });
     const submittedDates = new Set(hallRecords.map(dayKey));
@@ -1187,7 +1197,7 @@ if (byId("mutasi-form")) byId("mutasi-form").addEventListener("submit", async e 
   const targetGuru = byId("mutasi-tujuan-guru").value; 
   const updRes = await window.dataSdk.updateSantri({ id: student.id, nama: student.nama, kelas: student.kelas, halaqah: targetHalaqah, foto: student.foto, status: 'Aktif', user: window.currentUser.username });
   const isFotoChecked = byId("mutasi-sudah-foto") ? byId("mutasi-sudah-foto").checked : false;
-  await window.dataSdk.create({ nama_santri: student.nama, kelas: student.kelas, halaqah: originHalaqah, evaluasi: originGuru, juz: targetHalaqah, surah: targetGuru, tanggal: getIsoForDate(byId("mutasi-tanggal").value), ayat: "", jumlah_baris: 0, status: isFotoChecked ? "Sudah Foto" : "Belum Foto", tipe: "mutasi_tahfidz", kehadiran: "", user: window.currentUser.username }); btn.disabled = false;
+  await window.dataSdk.create({ santri_id: student.id, nama_santri: student.nama, kelas: student.kelas, halaqah: originHalaqah, evaluasi: originGuru, juz: targetHalaqah, surah: targetGuru, tanggal: getIsoForDate(byId("mutasi-tanggal").value), ayat: "", jumlah_baris: 0, status: isFotoChecked ? "Sudah Foto" : "Belum Foto", tipe: "mutasi_tahfidz", kehadiran: "", user: window.currentUser.username }); btn.disabled = false;
   if (updRes.isOk) { const kandidatRec = (window.records || []).find(r => r.tipe === "kandidat_tes" && r.nama_santri === student.nama); if (kandidatRec) await window.dataSdk.delete(kandidatRec); byId("mutasi-modal").classList.add("hidden"); e.target.reset(); if(byId("mutasi-search")) byId("mutasi-search").value = ""; showToast("Mutasi berhasil & kandidat dibersihkan"); renderAll(); } else { error.textContent = "Gagal memproses."; error.classList.remove("hidden"); }
 });
 
