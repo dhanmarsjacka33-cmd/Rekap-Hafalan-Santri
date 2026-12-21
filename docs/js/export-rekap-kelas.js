@@ -594,6 +594,21 @@
       return;
     }
 
+    const role = window.currentUser && window.currentUser.role;
+    const assignedHall = role === "Guru"
+      ? String(window.currentUser.halaqah || "").trim()
+      : "";
+    if (role === "Guru" && !assignedHall) {
+      alert("Akun Guru belum memiliki penugasan Halaqah. Hubungi Admin.");
+      return;
+    }
+    const sourceHalaqah = (window.masterHalaqah || []).filter((hall) =>
+      !assignedHall || normalizeName(hall.nama) === normalizeName(assignedHall)
+    );
+    const sourceSantri = (window.masterSantri || []).filter((student) =>
+      !assignedHall || normalizeName(student.halaqah) === normalizeName(assignedHall)
+    );
+
     try {
       const ExcelJS = await ensureExcelJS();
       const workbook = new ExcelJS.Workbook();
@@ -604,7 +619,7 @@
       workbook.modified = new Date();
 
       const groups = new Map();
-      (window.masterHalaqah || []).forEach((hall) => {
+      sourceHalaqah.forEach((hall) => {
         const name = String(hall.nama || "").trim();
         if (!name) return;
         const key = normalizeName(name);
@@ -619,7 +634,7 @@
       });
 
       const unassignedKey = "__belum_ditentukan__";
-      (window.masterSantri || []).forEach((student) => {
+      sourceSantri.forEach((student) => {
         const hallName = String(student.halaqah || "").trim();
         const key = normalizeName(hallName) || unassignedKey;
         if (!groups.has(key)) {
