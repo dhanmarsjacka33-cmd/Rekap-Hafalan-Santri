@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rhs-app-v21'; // Naikkan versi jika ada update kode
+const CACHE_NAME = 'rhs-app-v22'; // Naikkan versi jika ada update kode
 const ASSETS = [
   './',
   './index.html',
