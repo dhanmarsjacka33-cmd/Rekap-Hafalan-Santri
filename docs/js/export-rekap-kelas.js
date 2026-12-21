@@ -48,34 +48,77 @@
     .replace(/\s+/g, " ");
 
   function examTypeOf(record) {
-    const rawLabel = record?.surah || record?.jenis_ujian ||
-      record?.tipe_ujian || record?.exam_type || "";
-    let label = normalizeLabel(rawLabel);
-    if (!label) label = normalizeLabel(String(record?.evaluasi || "").split("|")[0]);
+    // Label jenis ujian dapat tersimpan pada kolom yang berbeda pada catatan lama.
+    const labels = [
+      record?.surah,
+      record?.jenis_ujian,
+      record?.tipe_ujian,
+      record?.exam_type,
+      record?.examType,
+      record?.jenis,
+      record?.nama_ujian
+    ].map(normalizeLabel).filter(Boolean);
 
-    if (/\b(uts|pts|midterm)\b/.test(label) ||
-        label.includes("ujian tengah semester") ||
-        label.includes("penilaian tengah semester")) return "uts tahfidz";
+    const evaluation = String(record?.evaluasi || "").trim();
+    const evaluationPrefix = evaluation.split("|")[0].trim();
+    if (/^\s*(?:\[(?:uts|pts|uas|pas)\b[^\]]*\]|(?:uts|pts|uas|pas)\b|ujian (?:tengah|akhir) semester|penilaian (?:tengah|akhir) semester)/i.test(evaluationPrefix)) {
+      labels.push(normalizeLabel(evaluationPrefix));
+    }
 
-    if (/\b(uas|pas|final)\b/.test(label) ||
-        label.includes("ujian akhir semester") ||
-        label.includes("penilaian akhir semester")) return "uas tahfidz";
+    const hasUTS = labels.some((label) =>
+      /\b(uts|pts|midterm)\b/.test(label) ||
+      label.includes("ujian tengah semester") ||
+      label.includes("penilaian tengah semester")
+    );
+    if (hasUTS) return "uts tahfidz";
 
-    if (label.includes("tahsin") || label.includes("iqra")) return "ujian tahsin/iqra";
+    const hasUAS = labels.some((label) =>
+      /\b(uas|pas|final)\b/.test(label) ||
+      label.includes("ujian akhir semester") ||
+      label.includes("penilaian akhir semester")
+    );
+    if (hasUAS) return "uas tahfidz";
+
+    if (labels.some((label) => label.includes("tahsin") || label.includes("iqra"))) {
+      return "ujian tahsin/iqra";
+    }
     return "";
   }
 
-  function examScoreOf(record) {
-    const stored = [record?.ayat, record?.nilai, record?.score, record?.rata_rata]
-      .find((value) => value !== undefined && value !== null &&
-        String(value).trim() !== "" && Number.isFinite(Number(value)));
-    if (stored !== undefined) return displayValue(stored);
+  function examRecordLabel(record) {
+    const fields = [
+      record?.surah, record?.jenis_ujian, record?.tipe_ujian,
+      record?.exam_type, record?.examType, record?.jenis, record?.nama_ujian
+    ].map((value) => String(value || "").trim()).filter(Boolean);
+    const evaluationPrefix = String(record?.evaluasi || "").split("|")[0].trim();
+    if (evaluationPrefix && /^(?:\[?(?:uts|pts|uas|pas)\b|ujian |penilaian )/i.test(evaluationPrefix)) {
+      fields.push(evaluationPrefix);
+    }
+    return [...new Set(fields)].join(" / ") || "(label ujian kosong)";
+  }
 
-    const fashahahMatch = String(record?.evaluasi || "")
-      .match(/Fashahah:\s*([0-9]+(?:[.,][0-9]+)?)/i);
-    const kelancaran = Number(record?.juz);
-    const tajwid = Number(record?.jumlah_baris);
-    const fashahah = fashahahMatch ? Number(fashahahMatch[1].replace(",", ".")) : NaN;
+  function numericScore(value) {
+    if (value === undefined || value === null || String(value).trim() === "") return NaN;
+    const normalized = String(value).trim().replace(",", ".");
+    const number = Number(normalized);
+    return Number.isFinite(number) ? number : NaN;
+  }
+
+  function examScoreOf(record) {
+    const stored = [
+      record?.ayat, record?.nilai, record?.score, record?.rata_rata,
+      record?.nilai_akhir, record?.nilai_rata_rata
+    ].map(numericScore).find(Number.isFinite);
+    if (stored !== undefined) return String(stored);
+
+    const evaluation = String(record?.evaluasi || "");
+    const averageMatch = evaluation.match(/(?:rata[- ]?rata|nilai(?: akhir)?|skor)\s*[:=]\s*([0-9]+(?:[.,][0-9]+)?)/i);
+    if (averageMatch) return String(numericScore(averageMatch[1]));
+
+    const fashahahMatch = evaluation.match(/Fashahah:\s*([0-9]+(?:[.,][0-9]+)?)/i);
+    const kelancaran = numericScore(record?.juz);
+    const tajwid = numericScore(record?.jumlah_baris);
+    const fashahah = fashahahMatch ? numericScore(fashahahMatch[1]) : NaN;
     if ([kelancaran, tajwid, fashahah].every(Number.isFinite)) {
       return String(Math.round((kelancaran + tajwid + fashahah) / 3));
     }
@@ -260,11 +303,14 @@
         (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
       );
 
-      // Pakai catatan ujian terbaru; label lama UTS/PTS/UAS/PAS tetap dikenali.
+      // Pakai catatan ujian terbaru; baca beberapa kolom label untuk
+      // mengakomodasi catatan lama yang menaruh tipe ujian di kolom berbeda.
       const latestExams = new Map();
-      records.forEach((record) => {
-        if (String(record.tipe || "").trim().toLowerCase() !== "ujian_semester" ||
-            normalizeName(record.nama_santri) !== studentKey) return;
+      const matchingExamRecords = records.filter((record) =>
+        String(record.tipe || "").trim().toLowerCase() === "ujian_semester" &&
+        normalizeName(record.nama_santri) === studentKey
+      );
+      matchingExamRecords.forEach((record) => {
         const type = examTypeOf(record);
         if (!examTypes.some((exam) => exam.key === type)) return;
         const previous = latestExams.get(type);
@@ -305,7 +351,9 @@
         totalPages: Math.ceil(totalLines / 15),
         pts,
         pas,
-        exams
+        exams,
+        examRecordCount: matchingExamRecords.length,
+        examLabels: [...new Set(matchingExamRecords.map(examRecordLabel))].join(" | ")
       };
     });
 
@@ -572,6 +620,75 @@
       rosterSheet.pageSetup = {
         paperSize: rosterSheet.PAPER_SIZE_A4,
         orientation: "portrait",
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0
+      };
+
+      // Audit ringkas menunjukkan alasan nilai UTS/UAS yang belum terisi.
+      const auditRows = result.rows.filter((row) =>
+        row.exams["uts tahfidz"].score === "-" ||
+        row.exams["uas tahfidz"].score === "-"
+      );
+      const auditSheet = workbook.addWorksheet("Audit Ujian", {
+        views: [{ state: "frozen", ySplit: 1 }]
+      });
+      const auditHeader = auditSheet.addRow([
+        "No", "Nama Santri", "Catatan Ujian Cocok", "Label yang Tersimpan",
+        "Status UTS", "Status UAS", "Keterangan"
+      ]);
+      auditHeader.height = 30;
+      auditHeader.eachCell((cell) => {
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F6F54" } };
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        cell.border = border;
+      });
+      [6, 28, 16, 48, 15, 15, 58].forEach((width, index) => {
+        auditSheet.getColumn(index + 1).width = width;
+      });
+      auditRows.forEach((row, index) => {
+        const uts = row.exams["uts tahfidz"];
+        const uas = row.exams["uas tahfidz"];
+        const reasons = [];
+        if (uts.score === "-") {
+          reasons.push(row.examRecordCount
+            ? "Catatan ujian ada, tetapi UTS belum terdeteksi atau nilai tidak terbaca."
+            : "Tidak ditemukan catatan ujian dengan nama santri yang cocok.");
+        }
+        if (uas.score === "-") {
+          reasons.push(row.examRecordCount
+            ? "Catatan ujian ada, tetapi UAS belum terdeteksi atau nilai tidak terbaca."
+            : "Tidak ditemukan catatan ujian dengan nama santri yang cocok.");
+        }
+        const auditRow = auditSheet.addRow([
+          index + 1, row.nama, row.examRecordCount, row.examLabels || "-",
+          uts.score === "-" ? "Kosong" : "Terisi",
+          uas.score === "-" ? "Kosong" : "Terisi",
+          reasons.join(" ")
+        ]);
+        auditRow.height = 34;
+        auditRow.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
+          cell.border = border;
+          cell.alignment = {
+            horizontal: columnNumber === 2 || columnNumber === 4 || columnNumber === 7 ? "left" : "center",
+            vertical: "middle",
+            wrapText: true
+          };
+          if (index % 2 === 1) {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF9ED" } };
+          }
+        });
+      });
+      if (!auditRows.length) {
+        auditSheet.addRow(["Semua santri pada filter ini sudah memiliki nilai UTS dan UAS."]);
+        auditSheet.mergeCells("A2:G2");
+        auditSheet.getCell("A2").alignment = { horizontal: "center", vertical: "middle" };
+      }
+      auditSheet.autoFilter = { from: "A1", to: "G1" };
+      auditSheet.pageSetup = {
+        paperSize: auditSheet.PAPER_SIZE_A4,
+        orientation: "landscape",
         fitToPage: true,
         fitToWidth: 1,
         fitToHeight: 0
