@@ -1330,14 +1330,39 @@ function buildSantriIdMigrationPlan_() {
   });
 
   const aliases = new Map();
+  const aliasesByNameHalaqah = new Map();
   let invalidAliasTargets = 0;
   VERIFIED_SANTRI_ID_ALIASES_.forEach(a => {
     if (!masterIds.has(String(a[3]))) { invalidAliasTargets++; return; }
-    aliases.set(identityMigrationKey_(a[0], a[1], a[2]), String(a[3]));
+    const id = String(a[3]);
+    aliases.set(identityMigrationKey_(a[0], a[1], a[2]), id);
+
+    // Fallback terkontrol untuk riwayat yang kelasnya sudah berubah.
+    // Hanya dipakai jika nama lama + halaqah selalu menunjuk satu ID yang sama.
+    const fallbackKey = [
+      normalizeIdentityMigrationValue_(a[0]),
+      normalizeIdentityMigrationValue_(a[2])
+    ].join('||');
+    const existing = aliasesByNameHalaqah.get(fallbackKey);
+    if (!existing) aliasesByNameHalaqah.set(fallbackKey, { id: id, ambiguous: false });
+    else if (existing.id !== id) aliasesByNameHalaqah.set(fallbackKey, { id: '', ambiguous: true });
+  });
+
+  const latestMasterTargets = [];
+  const targetIds = new Set(VERIFIED_SANTRI_ID_ALIASES_.map(a => String(a[3])));
+  masterData.forEach(r => {
+    const id = String(r[0] || '');
+    if (targetIds.has(id)) {
+      latestMasterTargets.push({
+        id: id, nama: String(r[1] || ''), kelas: String(r[2] || ''),
+        halaqah: String(r[3] || ''), status: String(r[5] || '')
+      });
+    }
   });
 
   const outputIds = [];
-  const stats = { aliasMapped: 0, exactNameMapped: 0, existingIdPreserved: 0,
+  const stats = { aliasMapped: 0, aliasMappedByNameHalaqah: 0,
+    exactNameMapped: 0, existingIdPreserved: 0,
     unresolved: 0, deletionLogsSkipped: 0, nonStudentRowsSkipped: 0,
     explicitlyUnlinkedByDecision: 0,
     invalidExistingIds: 0, invalidAliasTargets: invalidAliasTargets };
@@ -1386,6 +1411,17 @@ function buildSantriIdMigrationPlan_() {
       continue;
     }
 
+    const fallbackKey = [
+      normalizeIdentityMigrationValue_(row[1]),
+      normalizeIdentityMigrationValue_(row[3])
+    ].join('||');
+    const fallbackAlias = aliasesByNameHalaqah.get(fallbackKey);
+    if (fallbackAlias && !fallbackAlias.ambiguous && fallbackAlias.id) {
+      outputIds.push([fallbackAlias.id]);
+      stats.aliasMappedByNameHalaqah++;
+      continue;
+    }
+
     const nameKey = normalizeIdentityMigrationValue_(row[1]);
     const matches = byName.get(nameKey) || [];
     const active = matches.filter(r => normalizeIdentityMigrationValue_(r[5]) === 'aktif');
@@ -1431,7 +1467,7 @@ function buildSantriIdMigrationPlan_() {
   return {
     isOk: true, db: db, idColumn: idColumn, hasIdColumn: idIdx >= 0,
     outputIds: outputIds, stats: stats, unresolvedExamples: unresolvedExamples,
-    unresolvedGroups: unresolvedGroups,
+    unresolvedGroups: unresolvedGroups, latestMasterTargets: latestMasterTargets,
     totalRecords: data.length - 1
   };
 }
@@ -1446,6 +1482,11 @@ function previewSantriIdMigration() {
   Logger.log('Total baris Database: ' + plan.totalRecords);
   Logger.log('Kolom Santri ID: ' + (plan.hasIdColumn ? plan.idColumn : 'akan ditambahkan pada kolom ' + plan.idColumn));
   Logger.log(JSON.stringify(plan.stats));
+  Logger.log('Nama dan kelas tujuan terkini dari Master_Santri:');
+  plan.latestMasterTargets.forEach(x => Logger.log(
+    x.nama + ' | kelas ' + x.kelas + ' | ' + x.halaqah +
+    ' | status ' + x.status + ' | ID ' + x.id
+  ));
   if (plan.unresolvedGroups.length) {
     Logger.log('Kelompok santri yang belum tertaut:');
     plan.unresolvedGroups.forEach(x => Logger.log(
@@ -1462,7 +1503,8 @@ function previewSantriIdMigration() {
   }
   return { isOk: true, totalRecords: plan.totalRecords, idColumn: plan.idColumn,
     hasIdColumn: plan.hasIdColumn, stats: plan.stats,
-    unresolvedExamples: plan.unresolvedExamples, unresolvedGroups: plan.unresolvedGroups };
+    unresolvedExamples: plan.unresolvedExamples, unresolvedGroups: plan.unresolvedGroups,
+    latestMasterTargets: plan.latestMasterTargets };
 }
 
 function applySantriIdMigration() {
