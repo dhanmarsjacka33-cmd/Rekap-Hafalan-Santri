@@ -1435,8 +1435,9 @@ if (byId("print-rapor-massal-btn")) {
 
         byId("generate-report-btn").click();
         const printArea = byId("print-area");
-        if (!printArea || !printArea.innerHTML.trim()) {
-          throw new Error("Rapor " + student.nama + " gagal dibentuk.");
+        const renderedName = byId("report-student-name") ? byId("report-student-name").textContent.trim() : "";
+        if (!printArea || !printArea.innerHTML.trim() || renderedName !== student.nama) {
+          throw new Error("Rapor " + student.nama + " tidak berhasil dicocokkan dengan data Master Santri. Periksa nama/penugasan sebelum mencetak.");
         }
         pages.push(printArea.outerHTML.replace('id="print-area"', 'class="batch-report-page"'));
       });
@@ -1445,8 +1446,8 @@ if (byId("print-rapor-massal-btn")) {
       const pageHtml = '<!DOCTYPE html><html lang="id"><head>' +
         '<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
         '<title>Rapor Massal - ' + esc(selectedLabel) + '</title>' +
-        '<script src="https://cdn.tailwindcss.com/3.4.17"><\\/script>' +
-        '<script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"><\\/script>' +
+        '<script src="https://cdn.tailwindcss.com/3.4.17"></script>' +
+        '<script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>' +
         '<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">' +
         '<style>' +
         ':root{--forest:#1f6f54;--paper:#fffdf8;--ink:#2e2a20}' +
@@ -1457,7 +1458,7 @@ if (byId("print-rapor-massal-btn")) {
         '.batch-report-page:last-child{page-break-after:auto;break-after:auto}.hidden{display:none!important}ul{list-style-position:outside}li{margin:0}' +
         '@media print{body{background:white;padding:0}.batch-report-page{margin:0;box-shadow:none}}' +
         '</style></head><body>' + pages.join("\n") +
-        '<script>window.onload=function(){if(window.lucide)try{lucide.createIcons()}catch(e){}setTimeout(function(){window.focus();window.print()},1200)};<\\/script>' +
+        '<script>window.onload=function(){if(window.lucide)try{lucide.createIcons()}catch(e){}setTimeout(function(){window.focus();window.print()},1200)};</script>' +
         '</body></html>';
 
       printWin.document.open();
@@ -1465,7 +1466,7 @@ if (byId("print-rapor-massal-btn")) {
       printWin.document.close();
     } catch (error) {
       printWin.close();
-      alert("Gagal menyiapkan rapor massal: " + (error.message || error));
+      previousAlert.call(window, "Gagal menyiapkan rapor massal: " + (error.message || error));
     } finally {
       window.alert = previousAlert;
       if (studentSelect) studentSelect.value = previousStudent;
