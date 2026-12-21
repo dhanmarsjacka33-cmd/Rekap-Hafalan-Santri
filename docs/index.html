@@ -297,6 +297,32 @@
             <p class="text-[11px] text-stone-500 mt-2">Lembar utama memuat PTS dan PAS sesuai format. Nilai Sikap dikosongkan; rincian Ujian Tahsin/Iqra tersedia pada lembar kedua. Jumlah halaman dibulatkan ke atas.</p>
           </div>
 
+          <div id="monitor-halaqah-panel" class="hidden mt-5 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+              <div>
+                <p class="text-[10px] font-bold tracking-[.14em] text-amber-700 uppercase">MONITORING INPUT</p>
+                <h3 class="text-base font-bold text-stone-800 mt-1">Aktivitas Catatan per Halaqah</h3>
+                <p class="text-xs text-stone-600 mt-1">Jumlah catatan setoran dan ujian dalam 30 hari terakhir serta tanggal input terakhir sepanjang riwayat.</p>
+              </div>
+              <span id="monitor-halaqah-period" class="text-[11px] font-semibold text-stone-500 bg-white border border-amber-200 rounded-lg px-2 py-1"></span>
+            </div>
+            <p class="text-[11px] text-stone-500 mb-3">Urutan dimulai dari halaqah dengan hari input paling sedikit. Presensi massal dan perubahan data master tidak dihitung sebagai catatan hafalan/ujian.</p>
+            <div class="overflow-x-auto rounded-lg border border-amber-200 bg-white">
+              <table class="w-full min-w-[620px] text-sm">
+                <thead class="bg-amber-100/70 text-stone-700">
+                  <tr>
+                    <th class="text-left px-3 py-2 font-semibold">Halaqah</th>
+                    <th class="text-center px-3 py-2 font-semibold">Hari Input (30 hari)</th>
+                    <th class="text-center px-3 py-2 font-semibold">Jumlah Catatan (30 hari)</th>
+                    <th class="text-center px-3 py-2 font-semibold">Terakhir Diisi</th>
+                  </tr>
+                </thead>
+                <tbody id="monitor-halaqah-body"></tbody>
+              </table>
+            </div>
+            <p id="monitor-halaqah-empty" class="hidden text-center text-xs text-stone-500 py-4">Data aktivitas belum tersedia.</p>
+          </div>
+
           <div id="report-poster-wrapper" class="hidden mt-8 flex justify-center bg-stone-200 p-4 overflow-x-auto">
             <div id="print-area" style="width: 210mm; height: 297mm; padding: 8mm; box-sizing: border-box; background: white; font-family: 'Work Sans', 'Segoe UI', sans-serif; color: #2e2a20; display: flex; flex-direction: column; gap: 2mm; overflow: hidden;">
 
@@ -668,10 +694,10 @@
 </template>
 
 <script src="./js/config.js?v=11"></script>
-<script src="./js/api.js?v=11"></script>
-<script src="./js/app.js?v=11"></script>
+<script src="./js/api.js?v=12"></script>
+<script src="./js/app.js?v=12"></script>
 <script src="./js/fitur-baru.js?v=11"></script>
 <script src="./js/input-cepat.js?v=11"></script>
-<script src="./js/export-rekap-kelas.js?v=3"></script>
+<script src="./js/export-rekap-kelas.js?v=4"></script>
 </body>
 </html>
