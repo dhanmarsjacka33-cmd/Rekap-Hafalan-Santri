@@ -1271,7 +1271,7 @@ function resolveMasterSantriIdByName_(nama) {
   if (!master || master.getLastRow() < 2) return '';
   const rows = master.getDataRange().getValues().slice(1).filter(r => r[0]);
   const matches = rows.filter(r => normalizeIdentityMigrationValue_(r[1]) === key);
-  const active = matches.filter(r => normalizeIdentityMigrationValue_(r[5] || 'Aktif') === 'aktif');
+  const active = matches.filter(r => normalizeIdentityMigrationValue_(r[5]) === 'aktif');
   if (active.length === 1) return String(active[0][0]);
   if (active.length > 1) return '';
   return matches.length === 1 ? String(matches[0][0]) : '';
@@ -1337,7 +1337,7 @@ function buildSantriIdMigrationPlan_() {
 
     const nameKey = normalizeIdentityMigrationValue_(row[1]);
     const matches = byName.get(nameKey) || [];
-    const active = matches.filter(r => normalizeIdentityMigrationValue_(r[5] || 'Aktif') === 'aktif');
+    const active = matches.filter(r => normalizeIdentityMigrationValue_(r[5]) === 'aktif');
     let matchedId = '';
     if (active.length === 1) matchedId = String(active[0][0]);
     else if (active.length === 0 && matches.length === 1) matchedId = String(matches[0][0]);
