@@ -36,8 +36,9 @@ function doGet(e) {
     try {
       const payload = e.parameter.payload ? JSON.parse(e.parameter.payload) : {};
       return jsonResponse(routeApi(e.parameter.action, payload));
-    } catch (err) {
-      return jsonResponse(err(err.toString()));
+    } catch (errObj) {
+      Logger.log('doGet API error: ' + errObj);
+      return jsonResponse(err(errObj.toString()));
     }
   }
 
@@ -621,15 +622,12 @@ function routeApi(action, payload) {
 }
 
 function jsonResponse(obj) {
-  const output = ContentService.createTextOutput(JSON.stringify(obj))
+  // ContentService.TextOutput tidak mendukung setHeaders().
+  // Biarkan Apps Script mengirim respons JSON standar; request frontend
+  // menggunakan URLSearchParams (simple form POST, tanpa preflight OPTIONS).
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
-  
-  // 👇 Tambahkan header CORS agar diizinkan diakses dari GitHub Pages
-  return output.setHeaders({
-    'Access-Control-Allow-Origin': '*', // Atau ganti '*' dengan 'https://dhanmarsjacka33-cmd.github.io' untuk lebih aman
-    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type'
-  });
 }
 
 // ============================================================
@@ -1193,13 +1191,11 @@ function applyPerbaikan() {
   Logger.log('✅ Fix selesai. Refresh aplikasi web untuk lihat hasilnya.');
 }
 function doOptions(e) {
-  return ContentService.createTextOutput('')
-    .setMimeType(ContentService.MimeType.TEXT)
-    .setHeaders({
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
-    });
+  // Apps Script Web App tidak menyediakan handler OPTIONS kustom.
+  // api.js memakai application/x-www-form-urlencoded melalui URLSearchParams
+  // sehingga browser mengirim simple POST tanpa preflight OPTIONS.
+  return ContentService.createTextOutput('OPTIONS tidak diperlukan')
+    .setMimeType(ContentService.MimeType.TEXT);
 }
 
 // ============================================================
