@@ -302,18 +302,31 @@
               <div>
                 <p class="text-[10px] font-bold tracking-[.14em] text-amber-700 uppercase">MONITORING INPUT</p>
                 <h3 class="text-base font-bold text-stone-800 mt-1">Aktivitas Catatan per Halaqah</h3>
-                <p class="text-xs text-stone-600 mt-1">Jumlah catatan setoran dan ujian dalam 30 hari terakhir serta tanggal input terakhir sepanjang riwayat.</p>
+                <p class="text-xs text-stone-600 mt-1">Jumlah hari aktif, jumlah catatan, dan tanggal terakhir sesuai rentang tanggal yang dipilih.</p>
               </div>
               <span id="monitor-halaqah-period" class="text-[11px] font-semibold text-stone-500 bg-white border border-amber-200 rounded-lg px-2 py-1"></span>
             </div>
-            <p class="text-[11px] text-stone-500 mb-3">Urutan dimulai dari halaqah dengan hari input paling sedikit. Presensi massal dan perubahan data master tidak dihitung sebagai catatan hafalan/ujian.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 mb-3 rounded-lg border border-amber-200 bg-white p-3">
+              <div>
+                <label for="monitor-halaqah-start" class="block text-[11px] font-semibold text-stone-600 mb-1">Dari tanggal</label>
+                <input id="monitor-halaqah-start" type="date" class="field-input text-xs !py-2">
+              </div>
+              <div>
+                <label for="monitor-halaqah-end" class="block text-[11px] font-semibold text-stone-600 mb-1">Sampai tanggal</label>
+                <input id="monitor-halaqah-end" type="date" class="field-input text-xs !py-2">
+              </div>
+              <div class="flex items-end">
+                <button id="monitor-halaqah-reset" type="button" class="btn-outline w-full text-xs !py-2">Semua Tanggal</button>
+              </div>
+            </div>
+            <p class="text-[11px] text-stone-500 mb-3">Kosongkan tanggal untuk menghitung seluruh riwayat. Hari Input adalah jumlah hari unik yang memiliki setoran atau ujian. Presensi massal dan perubahan data master tidak dihitung.</p>
             <div class="overflow-x-auto rounded-lg border border-amber-200 bg-white">
               <table class="w-full min-w-[620px] text-sm">
                 <thead class="bg-amber-100/70 text-stone-700">
                   <tr>
                     <th class="text-left px-3 py-2 font-semibold">Halaqah</th>
-                    <th class="text-center px-3 py-2 font-semibold">Hari Input (30 hari)</th>
-                    <th class="text-center px-3 py-2 font-semibold">Jumlah Catatan (30 hari)</th>
+                    <th class="text-center px-3 py-2 font-semibold">Hari Input</th>
+                    <th class="text-center px-3 py-2 font-semibold">Jumlah Catatan</th>
                     <th class="text-center px-3 py-2 font-semibold">Terakhir Diisi</th>
                   </tr>
                 </thead>
@@ -698,6 +711,6 @@
 <script src="./js/app.js?v=12"></script>
 <script src="./js/fitur-baru.js?v=11"></script>
 <script src="./js/input-cepat.js?v=11"></script>
-<script src="./js/export-rekap-kelas.js?v=4"></script>
+<script src="./js/export-rekap-kelas.js?v=5"></script>
 </body>
 </html>
