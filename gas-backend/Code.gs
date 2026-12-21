@@ -1259,6 +1259,12 @@ const VERIFIED_SANTRI_ID_ALIASES_ = [
   ["Syafa nuraida","12.2","Halaqah 15","c435f207-a107-48ea-a15c-5f7a10e75990"]
 ];
 
+// Identitas yang secara eksplisit diputuskan pengguna sebagai BERBEDA.
+// Riwayatnya dipertahankan tanpa Santri ID; ini bukan kesalahan migrasi.
+const VERIFIED_NO_MATCH_SANTRI_ROWS_ = [
+  ["M. Surya saputra", "7.1", "Halaqah 4"]
+];
+
 function normalizeIdentityMigrationValue_(value) {
   return String(value == null ? '' : value).trim().toLowerCase().replace(/\s+/g, ' ');
 }
@@ -1333,6 +1339,7 @@ function buildSantriIdMigrationPlan_() {
   const outputIds = [];
   const stats = { aliasMapped: 0, exactNameMapped: 0, existingIdPreserved: 0,
     unresolved: 0, deletionLogsSkipped: 0, nonStudentRowsSkipped: 0,
+    explicitlyUnlinkedByDecision: 0,
     invalidExistingIds: 0, invalidAliasTargets: invalidAliasTargets };
   const unresolvedExamples = [];
   const unresolvedGroupsMap = new Map();
@@ -1344,6 +1351,15 @@ function buildSantriIdMigrationPlan_() {
     if (tipe === 'hapus_santri') {
       outputIds.push([existingId]);
       stats.deletionLogsSkipped++;
+      continue;
+    }
+
+    const explicitlyDifferent = VERIFIED_NO_MATCH_SANTRI_ROWS_.some(a =>
+      identityMigrationKey_(a[0], a[1], a[2]) === identityMigrationKey_(row[1], row[2], row[3])
+    );
+    if (explicitlyDifferent) {
+      outputIds.push(['']);
+      stats.explicitlyUnlinkedByDecision++;
       continue;
     }
 
