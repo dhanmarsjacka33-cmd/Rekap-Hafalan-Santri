@@ -6,13 +6,14 @@ async function gasCall(action, payload = {}, options = {}) {
   if (window.currentUser) payload.user = window.currentUser.username;
 
   try {
-    const formData = new URLSearchParams();
-    formData.append('action', action);
-    formData.append('payload', JSON.stringify(payload));
-    
+    // Kirim JSON sebagai text/plain agar request POST termasuk CORS-safelisted
+    // dan tidak memicu preflight OPTIONS (GAS Web App tidak menyediakan handler OPTIONS).
     const res = await fetch(window.APP_CONFIG.gasUrl, {
       method: 'POST',
-      body: formData,
+      mode: 'cors',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: action, payload: payload }),
       signal: controller.signal,
     });
 
