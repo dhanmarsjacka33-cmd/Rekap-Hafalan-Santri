@@ -137,7 +137,7 @@ function getMasterData() {
     const santri = sRows.slice(1).filter(r => r[0]).map(r => ({
       id: String(r[0] || ''), nama: String(r[1] || ''), kelas: String(r[2] || ''),
       halaqah: String(r[3] || ''), foto: String(r[4] || ''),
-      status: String(r[5] || 'Aktif'), sumber: String(r[6] || ''), catatan: String(r[7] || '')
+      status: String(r[5] || ''), sumber: String(r[6] || ''), catatan: String(r[7] || '')
     }));
 
     const halaqah = hRows.slice(1).filter(r => r[0]).map(r => ({
