@@ -77,8 +77,16 @@
   }
 
   function buildClassRows() {
-    const halaqah = $("laporan-halaqah")?.value || "";
+    let halaqah = $("laporan-halaqah")?.value || "";
     const kelas = $("laporan-kelas")?.value || "";
+    if (window.currentUser && window.currentUser.role === "Guru") {
+      const assigned = String(window.currentUser.halaqah || "").trim();
+      if (!assigned) {
+        alert("Akun Guru belum memiliki penugasan Halaqah. Hubungi Admin.");
+        return null;
+      }
+      halaqah = assigned;
+    }
 
     if (!kelas && !halaqah) {
       alert("Pilih minimal satu filter: Halaqah atau Kelas pada bagian Laporan/Rapor Santri.");
@@ -493,6 +501,118 @@
     );
     popup.document.close();
   }
+
+
+  function localDateKey(value) {
+    const date = new Date(value || "");
+    if (!Number.isFinite(date.getTime())) return "";
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0")
+    ].join("-");
+  }
+
+  function localDateLabel(value) {
+    if (!value) return "Belum ada catatan";
+    const date = new Date(value + "T12:00:00");
+    if (!Number.isFinite(date.getTime())) return "Belum ada catatan";
+    return date.toLocaleDateString("id-ID", {
+      day: "2-digit", month: "short", year: "numeric"
+    });
+  }
+
+  function renderMonitorInputHalaqah() {
+    const panel = $("monitor-halaqah-panel");
+    const body = $("monitor-halaqah-body");
+    const empty = $("monitor-halaqah-empty");
+    const period = $("monitor-halaqah-period");
+    if (!panel || !body) return;
+
+    const role = window.currentUser && window.currentUser.role;
+    if (role !== "Admin") {
+      panel.classList.add("hidden");
+      return;
+    }
+    panel.classList.remove("hidden");
+
+    if (!Array.isArray(window.masterHalaqah) || !Array.isArray(window.records)) {
+      body.innerHTML = "";
+      if (empty) {
+        empty.textContent = "Data belum selesai dimuat.";
+        empty.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const today = new Date();
+    const todayKey = localDateKey(today);
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    start.setDate(start.getDate() - 29);
+    const startKey = localDateKey(start);
+    if (period) period.textContent = localDateLabel(startKey) + " – " + localDateLabel(todayKey);
+
+    const allowedTypes = new Set(["setoran", "setoran_kehadiran", "ujian_semester"]);
+    const grouped = new Map();
+    window.masterHalaqah
+      .filter((item) => String(item.status || "Aktif") === "Aktif")
+      .forEach((item) => grouped.set(String(item.nama || "").trim(), {
+        nama: String(item.nama || "").trim(),
+        recentCount: 0,
+        recentDays: new Set(),
+        lastKey: ""
+      }));
+
+    window.records.forEach((record) => {
+      if (!allowedTypes.has(String(record.tipe || "").trim())) return;
+      const groupName = String(record.halaqah || "").trim();
+      if (!groupName || !grouped.has(groupName)) return;
+      const key = localDateKey(record.tanggal);
+      if (!key) return;
+      const group = grouped.get(groupName);
+      if (!group.lastKey || key > group.lastKey) group.lastKey = key;
+      if (key >= startKey && key <= todayKey) {
+        group.recentCount++;
+        group.recentDays.add(key);
+      }
+    });
+
+    const rows = [...grouped.values()].sort((a, b) =>
+      a.recentDays.size - b.recentDays.size ||
+      a.recentCount - b.recentCount ||
+      (a.lastKey || "0000-00-00").localeCompare(b.lastKey || "0000-00-00") ||
+      a.nama.localeCompare(b.nama, "id", { numeric: true })
+    );
+
+    body.innerHTML = "";
+    rows.forEach((item) => {
+      const tr = document.createElement("tr");
+      tr.className = "border-t border-amber-100 hover:bg-amber-50/40";
+      [
+        { value: item.nama, align: "left", bold: true },
+        { value: String(item.recentDays.size), align: "center" },
+        { value: String(item.recentCount), align: "center" },
+        { value: localDateLabel(item.lastKey), align: "center" }
+      ].forEach((cell) => {
+        const td = document.createElement("td");
+        td.className = "px-3 py-2 text-stone-700";
+        td.style.textAlign = cell.align;
+        if (cell.bold) td.style.fontWeight = "600";
+        td.textContent = cell.value;
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+
+    if (empty) {
+      empty.textContent = rows.length ? "" : "Belum ada data halaqah aktif.";
+      empty.classList.toggle("hidden", rows.length > 0);
+    }
+  }
+
+  window.renderMonitorInputHalaqah = renderMonitorInputHalaqah;
+  window.addEventListener("rhs:data-loaded", renderMonitorInputHalaqah);
+  renderMonitorInputHalaqah();
 
   const csvButton = $("export-rekap-kelas-csv-btn");
   const printButton = $("print-rekap-kelas-btn");
