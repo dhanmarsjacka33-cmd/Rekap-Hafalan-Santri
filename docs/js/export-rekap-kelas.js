@@ -109,43 +109,64 @@
   }
 
 
-  // Rentang PAS tetap mengikuti tanggal ujian PAS terakhir yang tercatat.
-  function assessmentRange(history, examRecord) {
-    const emptyLocation = { juz: "", surah: "", ayat: "" };
-    if (!examRecord) {
-      return {
-        first: { ...emptyLocation },
-        last: { ...emptyLocation },
-        totalLines: "",
-        totalPages: ""
-      };
-    }
+  // Semester ganjil dimulai 1 Juli; semester genap dimulai 1 Januari.
+  function semesterStartKey(dateValue) {
+    const key = dateKeyOf(dateValue);
+    if (!key) return "";
+    const year = Number(key.slice(0, 4));
+    const month = Number(key.slice(5, 7));
+    return month >= 7 ? year + "-07-01" : year + "-01-01";
+  }
 
-    const cutoff = timestampOf(examRecord.tanggal);
-    const items = history.filter((record) => timestampOf(record.tanggal) <= cutoff);
+  function emptyAssessmentRange() {
+    const emptyLocation = { juz: "", surah: "", ayat: "" };
+    return {
+      first: { ...emptyLocation },
+      last: { ...emptyLocation },
+      totalLines: "",
+      totalPages: "",
+      periodStart: "",
+      periodEnd: ""
+    };
+  }
+
+  // PAS: setoran Sabaq pertama semester berjalan sampai setoran terakhir
+  // pada atau sebelum tanggal ujian PAS.
+  function assessmentRange(history, examRecord) {
+    if (!examRecord || !dateKeyOf(examRecord.tanggal)) return emptyAssessmentRange();
+
+    const startKey = semesterStartKey(examRecord.tanggal);
+    const cutoffKey = dateKeyOf(examRecord.tanggal);
+    const items = history.filter((record) => {
+      const key = dateKeyOf(record.tanggal);
+      return key && key >= startKey && key <= cutoffKey;
+    });
     const first = items[0] || null;
     const last = items[items.length - 1] || null;
     const totalLines = items.reduce(
       (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
     );
     return {
-      first: first ? locationOf(first) : { ...emptyLocation },
-      last: last ? locationOf(last) : { ...emptyLocation },
+      first: first ? locationOf(first) : { juz: "", surah: "", ayat: "" },
+      last: last ? locationOf(last) : { juz: "", surah: "", ayat: "" },
       totalLines,
-      totalPages: Math.ceil(totalLines / 15)
+      totalPages: Math.ceil(totalLines / 15),
+      periodStart: startKey,
+      periodEnd: cutoffKey
     };
   }
 
+  // PTS: mulai dari setoran pertama semester berjalan dan berakhir pada
+  // setoran terakhir di bulan Oktober (tidak memasukkan setoran setelah ujian).
   function ptsRange(history, utsRecord) {
-    const emptyLocation = { juz: "", surah: "", ayat: "" };
-    const historyDates = history.map((record) => dateKeyOf(record.tanggal)).filter(Boolean);
-    const referenceDate = dateKeyOf(utsRecord?.tanggal) ||
-      historyDates.sort().slice(-1)[0] ||
-      dateKeyOf(new Date());
-    const year = Number(referenceDate.slice(0, 4));
-    const startKey = year + "-07-01";
-    const endKey = year + "-10-31";
-    const octoberStartKey = year + "-10-01";
+    if (!utsRecord || !dateKeyOf(utsRecord.tanggal)) return emptyAssessmentRange();
+
+    const startKey = semesterStartKey(utsRecord.tanggal);
+    const semesterYear = Number(startKey.slice(0, 4));
+    const octoberStartKey = semesterYear + "-10-01";
+    const octoberEndKey = semesterYear + "-10-31";
+    const examKey = dateKeyOf(utsRecord.tanggal);
+    const endKey = examKey < octoberEndKey ? examKey : octoberEndKey;
 
     const semesterItems = history.filter((record) => {
       const key = dateKeyOf(record.tanggal);
@@ -161,10 +182,9 @@
     const totalLines = semesterItems.reduce(
       (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
     );
-
     return {
-      first: first ? locationOf(first) : { ...emptyLocation },
-      last: last ? locationOf(last) : { ...emptyLocation },
+      first: first ? locationOf(first) : { juz: "", surah: "", ayat: "" },
+      last: last ? locationOf(last) : { juz: "", surah: "", ayat: "" },
       totalLines,
       totalPages: Math.ceil(totalLines / 15),
       periodStart: startKey,
@@ -194,13 +214,13 @@
     }
 
     const students = window.masterSantri
-      .filter((student) => String(student.status || "Aktif") === "Aktif")
-      .filter((student) => String(student.kelas || "") === kelas)
-      .filter((student) => !halaqah || String(student.halaqah || "") === halaqah)
+      .filter((student) => normalizeLabel(student.status || "Aktif") === "aktif")
+      .filter((student) => !kelas || String(student.kelas || "").trim() === kelas)
+      .filter((student) => !halaqah || normalizeName(student.halaqah) === normalizeName(halaqah))
       .sort((a, b) => String(a.nama || "").localeCompare(String(b.nama || ""), "id"));
 
     if (!students.length) {
-      alert("Tidak ada santri aktif pada pilihan kelas tersebut.");
+      alert("Tidak ada santri aktif pada kombinasi Halaqah dan Kelas yang dipilih.");
       return null;
     }
 
@@ -502,6 +522,46 @@
         margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
       };
 
+      // Lembar daftar nama santri selalu mengikuti filter ekspor yang sama.
+      const rosterSheet = workbook.addWorksheet("Daftar Santri", {
+        views: [{ state: "frozen", ySplit: 1 }]
+      });
+      const rosterHeader = rosterSheet.addRow(["No", "Halaqah", "Kelas", "Nama Santri", "Status"]);
+      rosterHeader.height = 28;
+      rosterHeader.eachCell((cell) => {
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F6F54" } };
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        cell.border = border;
+      });
+      [6, 24, 12, 30, 14].forEach((width, index) => {
+        rosterSheet.getColumn(index + 1).width = width;
+      });
+      const rosterRows = [...result.rows].sort((a, b) =>
+        String(a.halaqah).localeCompare(String(b.halaqah), "id", { numeric: true }) ||
+        String(a.kelas).localeCompare(String(b.kelas), "id", { numeric: true }) ||
+        String(a.nama).localeCompare(String(b.nama), "id")
+      );
+      rosterRows.forEach((row, index) => {
+        const dataRow = rosterSheet.addRow([index + 1, row.halaqah, row.kelas, row.nama, "Aktif"]);
+        dataRow.height = 21;
+        dataRow.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
+          cell.border = border;
+          cell.alignment = { horizontal: columnNumber === 4 ? "left" : "center", vertical: "middle" };
+          if (index % 2 === 1) {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAF8" } };
+          }
+        });
+      });
+      rosterSheet.autoFilter = { from: "A1", to: "E1" };
+      rosterSheet.pageSetup = {
+        paperSize: rosterSheet.PAPER_SIZE_A4,
+        orientation: "portrait",
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0
+      };
+
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -523,6 +583,152 @@
     } catch (error) {
       console.error("[export-rekap-kelas]", error);
       const message = error && error.message ? error.message : "Terjadi kesalahan saat membuat Excel.";
+      if (typeof window.showToast === "function") window.showToast(message, true);
+      else alert(message);
+    }
+  }
+
+  async function exportHalaqahDirectoryXlsx() {
+    if (!Array.isArray(window.masterHalaqah) || !Array.isArray(window.masterSantri)) {
+      alert("Data Halaqah dan santri belum selesai dimuat. Silakan muat ulang aplikasi.");
+      return;
+    }
+
+    try {
+      const ExcelJS = await ensureExcelJS();
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = "Rekap Hafalan Santri";
+      workbook.subject = "Daftar Halaqah dan Santri";
+      workbook.title = "Daftar Halaqah dan Santri";
+      workbook.created = new Date();
+      workbook.modified = new Date();
+
+      const groups = new Map();
+      (window.masterHalaqah || []).forEach((hall) => {
+        const name = String(hall.nama || "").trim();
+        if (!name) return;
+        const key = normalizeName(name);
+        if (!groups.has(key)) {
+          groups.set(key, {
+            nama: name,
+            guru: String(hall.guru || hall.nama_guru || "").trim(),
+            status: String(hall.status || "Aktif").trim(),
+            students: []
+          });
+        }
+      });
+
+      const unassignedKey = "__belum_ditentukan__";
+      (window.masterSantri || []).forEach((student) => {
+        const hallName = String(student.halaqah || "").trim();
+        const key = normalizeName(hallName) || unassignedKey;
+        if (!groups.has(key)) {
+          groups.set(key, {
+            nama: hallName || "Belum ditentukan",
+            guru: "",
+            status: hallName ? "Tidak terdaftar di Master Halaqah" : "-",
+            students: []
+          });
+        }
+        groups.get(key).students.push(student);
+      });
+
+      const groupRows = [...groups.values()].sort((a, b) =>
+        a.nama.localeCompare(b.nama, "id", { numeric: true })
+      );
+      const border = {
+        top: { style: "thin", color: { argb: "FFD1D5DB" } },
+        left: { style: "thin", color: { argb: "FFD1D5DB" } },
+        bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
+        right: { style: "thin", color: { argb: "FFD1D5DB" } }
+      };
+      const styleHeader = (row) => {
+        row.height = 28;
+        row.eachCell((cell) => {
+          cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F6F54" } };
+          cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+          cell.border = border;
+        });
+      };
+
+      const hallSheet = workbook.addWorksheet("Daftar Halaqah", {
+        views: [{ state: "frozen", ySplit: 1 }]
+      });
+      const hallHeader = hallSheet.addRow([
+        "No", "Nama Halaqah", "Guru Pengampu", "Status Halaqah",
+        "Santri Aktif", "Santri Nonaktif", "Total Santri"
+      ]);
+      styleHeader(hallHeader);
+      [6, 25, 25, 28, 14, 17, 13].forEach((width, index) => {
+        hallSheet.getColumn(index + 1).width = width;
+      });
+      groupRows.forEach((group, index) => {
+        const activeCount = group.students.filter((s) =>
+          normalizeLabel(s.status || "Aktif") === "aktif"
+        ).length;
+        const inactiveCount = group.students.length - activeCount;
+        const row = hallSheet.addRow([
+          index + 1, group.nama, group.guru || "-", group.status || "-",
+          activeCount, inactiveCount, group.students.length
+        ]);
+        row.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
+          cell.border = border;
+          cell.alignment = { horizontal: columnNumber === 2 || columnNumber === 3 ? "left" : "center", vertical: "middle" };
+          if (index % 2 === 1) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAF8" } };
+        });
+      });
+      hallSheet.autoFilter = { from: "A1", to: "G1" };
+      hallSheet.pageSetup = { paperSize: hallSheet.PAPER_SIZE_A4, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+      const studentSheet = workbook.addWorksheet("Daftar Santri", {
+        views: [{ state: "frozen", ySplit: 1 }]
+      });
+      const studentHeader = studentSheet.addRow(["No", "Halaqah", "Nama Santri", "Kelas", "Status"]);
+      styleHeader(studentHeader);
+      [6, 25, 30, 12, 16].forEach((width, index) => {
+        studentSheet.getColumn(index + 1).width = width;
+      });
+      let studentIndex = 0;
+      groupRows.forEach((group) => {
+        const students = [...group.students].sort((a, b) =>
+          String(a.nama || "").localeCompare(String(b.nama || ""), "id")
+        );
+        students.forEach((student) => {
+          studentIndex++;
+          const row = studentSheet.addRow([
+            studentIndex, group.nama, student.nama || "-", student.kelas || "-",
+            String(student.status || "Aktif")
+          ]);
+          row.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
+            cell.border = border;
+            cell.alignment = { horizontal: columnNumber === 2 || columnNumber === 3 ? "left" : "center", vertical: "middle" };
+            if (studentIndex % 2 === 0) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAF8" } };
+          });
+        });
+      });
+      if (!studentIndex) {
+        const empty = studentSheet.addRow(["Belum ada data santri."]);
+        studentSheet.mergeCells("A2:E2");
+        empty.getCell(1).alignment = { horizontal: "center" };
+      }
+      studentSheet.autoFilter = { from: "A1", to: "E1" };
+      studentSheet.pageSetup = { paperSize: studentSheet.PAPER_SIZE_A4, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "daftar_halaqah_dan_santri_" + new Date().toLocaleDateString("en-CA") + ".xlsx";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      if (typeof window.showToast === "function") window.showToast("Daftar Halaqah dan Santri berhasil diekspor.");
+    } catch (error) {
+      console.error("[export-daftar-halaqah]", error);
+      const message = error && error.message ? error.message : "Terjadi kesalahan saat membuat daftar Halaqah.";
       if (typeof window.showToast === "function") window.showToast(message, true);
       else alert(message);
     }
@@ -751,6 +957,8 @@
 
   const csvButton = $("export-rekap-kelas-csv-btn");
   const printButton = $("print-rekap-kelas-btn");
+  const directoryButton = $("export-daftar-halaqah-btn");
   if (csvButton) csvButton.addEventListener("click", exportXlsx);
   if (printButton) printButton.addEventListener("click", printClassReport);
+  if (directoryButton) directoryButton.addEventListener("click", exportHalaqahDirectoryXlsx);
 })();
