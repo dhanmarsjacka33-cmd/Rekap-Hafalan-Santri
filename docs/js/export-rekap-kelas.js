@@ -47,6 +47,13 @@
     .trim()
     .replace(/\s+/g, " ");
 
+  const recordMatchesStudent = (record, student) => {
+    const recordId = String(record?.santri_id || "").trim();
+    const studentId = String(student?.id || "").trim();
+    if (recordId) return !!studentId && recordId === studentId;
+    return normalizeName(record?.nama_santri) === normalizeName(student?.nama);
+  };
+
   function examTypeOf(record) {
     // Label jenis ujian dapat tersimpan pada kolom yang berbeda pada catatan lama.
     const labels = [
@@ -269,7 +276,7 @@
     }
 
     const students = window.masterSantri
-      .filter((student) => normalizeLabel(student.status || "Aktif") === "aktif")
+      .filter((student) => normalizeLabel(student.status) === "aktif")
       .filter((student) => !kelas || String(student.kelas || "").trim() === kelas)
       .filter((student) => !halaqah || normalizeName(student.halaqah) === normalizeName(halaqah))
       .sort((a, b) => String(a.nama || "").localeCompare(String(b.nama || ""), "id"));
@@ -287,7 +294,7 @@
       const allHistory = records
         .filter((record) =>
           isSetoranRecord(record) &&
-          normalizeName(record.nama_santri) === studentKey
+          recordMatchesStudent(record, student)
         )
         .sort((a, b) =>
           dateKeyOf(a.tanggal).localeCompare(dateKeyOf(b.tanggal)) ||
@@ -307,7 +314,7 @@
       // mengakomodasi catatan lama yang menaruh tipe ujian di kolom berbeda.
       const matchingExamRecords = records.filter((record) =>
         String(record.tipe || "").trim().toLowerCase() === "ujian_semester" &&
-        normalizeName(record.nama_santri) === studentKey
+        recordMatchesStudent(record, student)
       );
       const latestScoredExams = new Map();
       const latestUnscoredExams = new Map();
@@ -1038,9 +1045,12 @@
 
     const allowedTypes = new Set(["setoran", "setoran_kehadiran", "ujian_semester"]);
     const studentHall = new Map();
+    const studentHallById = new Map();
     (window.masterSantri || []).forEach((student) => {
       const nameKey = normalizeName(student.nama);
+      const id = String(student.id || "").trim();
       if (nameKey) studentHall.set(nameKey, String(student.halaqah || "").trim());
+      if (id) studentHallById.set(id, String(student.halaqah || "").trim());
     });
 
     const grouped = new Map();
@@ -1059,7 +1069,9 @@
       if (!key || (startKey && key < startKey) || (endKey && key > endKey)) return;
 
       const recordedHall = String(record.halaqah || "").trim();
-      const groupName = recordedHall || studentHall.get(normalizeName(record.nama_santri)) || "";
+      const groupName = recordedHall ||
+        (record.santri_id && studentHallById.get(String(record.santri_id))) ||
+        studentHall.get(normalizeName(record.nama_santri)) || "";
       if (!groupName || !grouped.has(groupName)) return;
 
       const group = grouped.get(groupName);
