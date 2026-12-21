@@ -1344,6 +1344,139 @@ ${content}
   printWin.document.close();
 });
 
+// Cetak rapor massal berdasarkan Halaqah/Kelas.
+// Memanfaatkan template rapor individual yang sama agar format dan rumus tidak berbeda.
+if (byId("print-rapor-massal-btn")) {
+  byId("print-rapor-massal-btn").addEventListener("click", () => {
+    const button = byId("print-rapor-massal-btn");
+    const isGuru = !!(window.currentUser && window.currentUser.role === "Guru");
+    let halaqah = byId("laporan-halaqah") ? byId("laporan-halaqah").value : "";
+    const kelas = byId("laporan-kelas") ? byId("laporan-kelas").value : "";
+
+    if (isGuru) {
+      halaqah = assignedReportHalaqah() || "";
+      if (!halaqah) {
+        alert("Akun Guru belum memiliki penugasan Halaqah.");
+        return;
+      }
+    }
+    if (!halaqah && !kelas) {
+      alert("Pilih minimal satu filter: Halaqah atau Kelas sebelum mencetak rapor massal.");
+      return;
+    }
+
+    const students = studentList()
+      .filter(student =>
+        (!halaqah || normalizeStudentKey(student.halaqah) === normalizeStudentKey(halaqah)) &&
+        (!kelas || normalizeStudentKey(student.kelas) === normalizeStudentKey(kelas))
+      )
+      .sort((a, b) => String(a.nama || "").localeCompare(String(b.nama || ""), "id"));
+
+    if (!students.length) {
+      alert("Tidak ada santri aktif pada filter Halaqah/Kelas tersebut.");
+      return;
+    }
+
+    const nameCounts = new Map();
+    students.forEach(student => {
+      const key = normalizeStudentKey(student.nama);
+      nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+    });
+    const duplicateNames = [...nameCounts.entries()].filter(([, count]) => count > 1);
+    if (duplicateNames.length) {
+      alert("Cetak massal dihentikan karena ada nama santri ganda pada daftar terpilih. Periksa Master Santri agar rapor tidak tertukar.");
+      return;
+    }
+
+    const start = byId("laporan-start") ? byId("laporan-start").value : "";
+    const end = byId("laporan-end") ? byId("laporan-end").value : "";
+    const withinPeriod = record => {
+      const key = dateKey(record.tanggal);
+      return (!start || key >= start) && (!end || key <= end);
+    };
+    const noExamMatch = students.filter(student =>
+      !(window.records || []).some(record =>
+        record.nama_santri === student.nama &&
+        record.tipe === "ujian_semester" &&
+        withinPeriod(record)
+      )
+    );
+    if (noExamMatch.length) {
+      const names = noExamMatch.slice(0, 10).map(student => student.nama).join(", ");
+      const more = noExamMatch.length > 10 ? " dan " + (noExamMatch.length - 10) + " santri lainnya" : "";
+      const warning = noExamMatch.length + " dari " + students.length +
+        " santri tidak memiliki catatan ujian yang cocok dengan nama saat ini pada rentang tanggal tersebut. Nilai UTS/UAS mereka mungkin kosong karena riwayat lama masih memakai nama sebelumnya.\n\n" +
+        names + more + "\n\nTetap lanjutkan cetak rapor massal?";
+      if (!confirm(warning)) return;
+    }
+
+    const printWin = window.open("", "_blank", "width=1000,height=900");
+    if (!printWin) {
+      alert("Popup diblokir. Izinkan popup untuk aplikasi ini, lalu coba kembali.");
+      return;
+    }
+
+    const studentSelect = byId("laporan-siswa");
+    const previousStudent = studentSelect ? studentSelect.value : "";
+    const previousAlert = window.alert;
+    const pages = [];
+    button.disabled = true;
+    button.textContent = "Menyiapkan rapor...";
+
+    try {
+      // Generator individual menampilkan alert setelah membuat rapor.
+      // Untuk batch, alert internal ditahan; hasil setiap santri langsung disalin.
+      window.alert = () => {};
+      students.forEach(student => {
+        if (studentSelect && ![...studentSelect.options].some(option => option.value === student.nama)) {
+          option(studentSelect, student.nama, student.nama);
+        }
+        if (studentSelect) studentSelect.value = student.nama;
+
+        byId("generate-report-btn").click();
+        const printArea = byId("print-area");
+        if (!printArea || !printArea.innerHTML.trim()) {
+          throw new Error("Rapor " + student.nama + " gagal dibentuk.");
+        }
+        pages.push(printArea.outerHTML.replace('id="print-area"', 'class="batch-report-page"'));
+      });
+
+      const selectedLabel = [halaqah, kelas ? "Kelas " + kelas : ""].filter(Boolean).join(" · ");
+      const pageHtml = '<!DOCTYPE html><html lang="id"><head>' +
+        '<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+        '<title>Rapor Massal - ' + esc(selectedLabel) + '</title>' +
+        '<script src="https://cdn.tailwindcss.com/3.4.17"><\\/script>' +
+        '<script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"><\\/script>' +
+        '<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">' +
+        '<style>' +
+        ':root{--forest:#1f6f54;--paper:#fffdf8;--ink:#2e2a20}' +
+        '*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}' +
+        'html,body{margin:0;padding:0}body{font-family:"Work Sans",sans-serif;color:var(--ink);background:#e5e5e5;padding:16px}' +
+        '@page{size:A4 portrait;margin:0}' +
+        '.batch-report-page{width:210mm;height:297mm;margin:0 auto 12px;box-shadow:0 4px 20px rgba(0,0,0,.15);page-break-after:always;break-after:page}' +
+        '.batch-report-page:last-child{page-break-after:auto;break-after:auto}.hidden{display:none!important}ul{list-style-position:outside}li{margin:0}' +
+        '@media print{body{background:white;padding:0}.batch-report-page{margin:0;box-shadow:none}}' +
+        '</style></head><body>' + pages.join("\n") +
+        '<script>window.onload=function(){if(window.lucide)try{lucide.createIcons()}catch(e){}setTimeout(function(){window.focus();window.print()},1200)};<\\/script>' +
+        '</body></html>';
+
+      printWin.document.open();
+      printWin.document.write(pageHtml);
+      printWin.document.close();
+    } catch (error) {
+      printWin.close();
+      alert("Gagal menyiapkan rapor massal: " + (error.message || error));
+    } finally {
+      window.alert = previousAlert;
+      if (studentSelect) studentSelect.value = previousStudent;
+      button.disabled = false;
+      button.innerHTML = '<i data-lucide="printer" style="width:16px;height:16px"></i> Cetak Rapor Massal';
+      if (window.lucide) lucide.createIcons();
+    }
+  });
+}
+
+
 if (byId("print-rekap-btn")) byId("print-rekap-btn").addEventListener("click", () => { const listHtml = byId("rekap-grid-list").innerHTML; if (!listHtml || byId("rekap-grid-list").children.length === 0) return alert("Tabel kosong."); const bln = byId("rekap-bulan-input").value; const h = byId("rekap-halaqah").value || "Semua Halaqah"; const k = byId("rekap-kelas").value || "Semua Kelas"; const printWin = window.open('', '_blank'); printWin.document.write(`<!DOCTYPE html><html><head><title>Rekap Bulanan</title><style>@page{size:A4 portrait;margin:15mm}body{font-family:Arial,sans-serif;color:#333;margin:0;padding:0}.header{text-align:center;border-bottom:2px solid #1f6f54;padding-bottom:10px;margin-bottom:20px}.header h1{font-size:20px;margin:0;color:#1f6f54;text-transform:uppercase}.header p{font-size:13px;margin:5px 0 0 0;color:#555}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #ddd;padding:8px 6px;text-align:center}th{background-color:#f7f5f0;color:#1f6f54;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact}td:nth-child(2){text-align:left;font-weight:bold}tr:nth-child(even){background-color:#fcfaf5;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body><div class="header"><h1>Rekap Kehadiran & Hafalan Bulanan</h1><p>Periode: <strong>${bln}</strong> | Halaqah: <strong>${h}</strong> | Kelas: <strong>${k}</strong></p></div><table><thead><tr><th>No</th><th>Nama Santri</th><th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alfa</th><th>Sabaq</th><th>Sabqi</th><th>Manzil</th></tr></thead><tbody>${listHtml}</tbody></table><script>window.onload=function(){setTimeout(()=>{window.print()},400)}<\/script></body></html>`); printWin.document.close(); });
 if (byId("print-leaderboard-btn")) byId("print-leaderboard-btn").addEventListener("click", () => { 
   if (currentLeaderboardData.length === 0) return alert("Tidak ada data."); 
