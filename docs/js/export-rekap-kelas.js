@@ -174,8 +174,7 @@
     const semesterYear = Number(startKey.slice(0, 4));
     const octoberStartKey = semesterYear + "-10-01";
     const octoberEndKey = semesterYear + "-10-31";
-    const examKey = dateKeyOf(utsRecord.tanggal);
-    const endKey = examKey < octoberEndKey ? examKey : octoberEndKey;
+    const endKey = octoberEndKey;
 
     const periodItems = allHistory.filter((record) => {
       const key = dateKeyOf(record.tanggal);
