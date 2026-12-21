@@ -46,6 +46,7 @@ window.dataSdk = {
         window.masterHalaqah = data.masterHalaqah || [];
         window.masterKelas = data.masterKelas || [];
         handler.onDataChanged(window.records);
+        window.dispatchEvent(new Event("rhs:data-loaded"));
       }
       return { isOk: true };
     } catch (e) {
@@ -83,6 +84,7 @@ async function refreshData() {
       window.masterHalaqah = data.masterHalaqah || [];
       window.masterKelas = data.masterKelas || [];
       if (typeof render === 'function') render();
+      window.dispatchEvent(new Event("rhs:data-loaded"));
     }
   } catch (e) {
     if (typeof showToast === 'function') showToast('Gagal refresh data', true);
