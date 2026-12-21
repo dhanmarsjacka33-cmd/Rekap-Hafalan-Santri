@@ -34,6 +34,67 @@
   const displayValue = (value) =>
     value === undefined || value === null || value === "" ? "-" : String(value);
 
+  const normalizeName = (value) => String(value || "")
+    .normalize("NFKC")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("id");
+
+  const normalizeLabel = (value) => String(value || "")
+    .normalize("NFKC")
+    .toLocaleLowerCase("id")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\\s+/g, " ");
+
+  function examTypeOf(record) {
+    const rawLabel = record?.surah || record?.jenis_ujian ||
+      record?.tipe_ujian || record?.exam_type || "";
+    let label = normalizeLabel(rawLabel);
+    if (!label) label = normalizeLabel(String(record?.evaluasi || "").split("|")[0]);
+
+    if (/\\b(uts|pts|midterm)\\b/.test(label) ||
+        label.includes("ujian tengah semester") ||
+        label.includes("penilaian tengah semester")) return "uts tahfidz";
+
+    if (/\\b(uas|pas|final)\\b/.test(label) ||
+        label.includes("ujian akhir semester") ||
+        label.includes("penilaian akhir semester")) return "uas tahfidz";
+
+    if (label.includes("tahsin") || label.includes("iqra")) return "ujian tahsin/iqra";
+    return "";
+  }
+
+  function examScoreOf(record) {
+    const stored = [record?.ayat, record?.nilai, record?.score, record?.rata_rata]
+      .find((value) => value !== undefined && value !== null &&
+        String(value).trim() !== "" && Number.isFinite(Number(value)));
+    if (stored !== undefined) return displayValue(stored);
+
+    const fashahahMatch = String(record?.evaluasi || "")
+      .match(/Fashahah:\\s*([0-9]+(?:[.,][0-9]+)?)/i);
+    const kelancaran = Number(record?.juz);
+    const tajwid = Number(record?.jumlah_baris);
+    const fashahah = fashahahMatch ? Number(fashahahMatch[1].replace(",", ".")) : NaN;
+    if ([kelancaran, tajwid, fashahah].every(Number.isFinite)) {
+      return String(Math.round((kelancaran + tajwid + fashahah) / 3));
+    }
+    return "-";
+  }
+
+  function dateKeyOf(value) {
+    const raw = String(value || "");
+    const exactDate = raw.match(/^(\\d{4}-\\d{2}-\\d{2})/);
+    if (exactDate) return exactDate[1];
+    const date = new Date(value || "");
+    if (!Number.isFinite(date.getTime())) return "";
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0")
+    ].join("-");
+  }
+
   function locationOf(record) {
     if (!record) return { juz: "-", surah: "-", ayat: "-" };
     const juz = String(record.juz || "");
@@ -48,8 +109,7 @@
   }
 
 
-  // Rentang hafalan dinilai secara kumulatif sampai tanggal ujian PTS/PAS.
-  // Jika ujian belum tercatat, gunakan seluruh riwayat Sabaq yang tersedia.
+  // Rentang PAS tetap mengikuti tanggal ujian PAS terakhir yang tercatat.
   function assessmentRange(history, examRecord) {
     const emptyLocation = { juz: "", surah: "", ayat: "" };
     if (!examRecord) {
@@ -73,6 +133,42 @@
       last: last ? locationOf(last) : { ...emptyLocation },
       totalLines,
       totalPages: Math.ceil(totalLines / 15)
+    };
+  }
+
+  function ptsRange(history, utsRecord) {
+    const emptyLocation = { juz: "", surah: "", ayat: "" };
+    const historyDates = history.map((record) => dateKeyOf(record.tanggal)).filter(Boolean);
+    const referenceDate = dateKeyOf(utsRecord?.tanggal) ||
+      historyDates.sort().slice(-1)[0] ||
+      dateKeyOf(new Date());
+    const year = Number(referenceDate.slice(0, 4));
+    const startKey = year + "-07-01";
+    const endKey = year + "-10-31";
+    const octoberStartKey = year + "-10-01";
+
+    const semesterItems = history.filter((record) => {
+      const key = dateKeyOf(record.tanggal);
+      return key && key >= startKey && key <= endKey;
+    });
+    const octoberItems = semesterItems.filter((record) => {
+      const key = dateKeyOf(record.tanggal);
+      return key >= octoberStartKey && key <= endKey;
+    });
+
+    const first = semesterItems[0] || null;
+    const last = octoberItems[octoberItems.length - 1] || null;
+    const totalLines = semesterItems.reduce(
+      (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
+    );
+
+    return {
+      first: first ? locationOf(first) : { ...emptyLocation },
+      last: last ? locationOf(last) : { ...emptyLocation },
+      totalLines,
+      totalPages: Math.ceil(totalLines / 15),
+      periodStart: startKey,
+      periodEnd: endKey
     };
   }
 
@@ -111,13 +207,17 @@
     const records = window.records;
     const rows = students.map((student, index) => {
       // Selaras dengan rapor individu: batas awal/akhir memakai setoran Sabaq.
+      const studentKey = normalizeName(student.nama);
       const history = records
         .filter((record) =>
-          record.tipe === "setoran_kehadiran" &&
-          record.nama_santri === student.nama &&
+          String(record.tipe || "").trim().toLowerCase() === "setoran_kehadiran" &&
+          normalizeName(record.nama_santri) === studentKey &&
           categoryOf(record.evaluasi) === "Sabaq"
         )
-        .sort((a, b) => timestampOf(a.tanggal) - timestampOf(b.tanggal));
+        .sort((a, b) =>
+          dateKeyOf(a.tanggal).localeCompare(dateKeyOf(b.tanggal)) ||
+          timestampOf(a.tanggal) - timestampOf(b.tanggal)
+        );
 
       const first = history[0] || null;
       const last = history[history.length - 1] || null;
@@ -125,11 +225,12 @@
         (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
       );
 
-      // Satu nilai terbaru untuk tiap jenis ujian; nilai akhir tersimpan di kolom ayat.
+      // Pakai catatan ujian terbaru; label lama UTS/PTS/UAS/PAS tetap dikenali.
       const latestExams = new Map();
       records.forEach((record) => {
-        if (record.tipe !== "ujian_semester" || record.nama_santri !== student.nama) return;
-        const type = String(record.surah || "").trim().toLocaleLowerCase("id");
+        if (String(record.tipe || "").trim().toLowerCase() !== "ujian_semester" ||
+            normalizeName(record.nama_santri) !== studentKey) return;
+        const type = examTypeOf(record);
         if (!examTypes.some((exam) => exam.key === type)) return;
         const previous = latestExams.get(type);
         if (!previous || timestampOf(record.tanggal) >= timestampOf(previous.tanggal)) {
@@ -137,7 +238,7 @@
         }
       });
 
-      const pts = assessmentRange(history, latestExams.get("uts tahfidz"));
+      const pts = ptsRange(history, latestExams.get("uts tahfidz"));
       const pas = assessmentRange(history, latestExams.get("uas tahfidz"));
 
       const exams = {};
@@ -147,7 +248,7 @@
         const fashahahMatch = evaluation.match(/Fashahah:\s*([0-9]+(?:[.,][0-9]+)?)/i);
         exams[exam.key] = {
           date: record ? dateLabel(record.tanggal) : "-",
-          score: record ? displayValue(record.ayat) : "-",
+          score: record ? examScoreOf(record) : "-",
           predicate: record ? displayValue(record.status) : "-",
           kelancaran: record ? displayValue(record.juz) : "-",
           tajwid: record ? displayValue(record.jumlah_baris) : "-",
@@ -504,6 +605,9 @@
 
 
   function localDateKey(value) {
+    const raw = String(value || "");
+    const exactDate = raw.match(/^(\\d{4}-\\d{2}-\\d{2})/);
+    if (exactDate) return exactDate[1];
     const date = new Date(value || "");
     if (!Number.isFinite(date.getTime())) return "";
     return [
@@ -527,6 +631,8 @@
     const body = $("monitor-halaqah-body");
     const empty = $("monitor-halaqah-empty");
     const period = $("monitor-halaqah-period");
+    const startInput = $("monitor-halaqah-start");
+    const endInput = $("monitor-halaqah-end");
     if (!panel || !body) return;
 
     const role = window.currentUser && window.currentUser.role;
@@ -545,14 +651,32 @@
       return;
     }
 
-    const today = new Date();
-    const todayKey = localDateKey(today);
-    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    start.setDate(start.getDate() - 29);
-    const startKey = localDateKey(start);
-    if (period) period.textContent = localDateLabel(startKey) + " – " + localDateLabel(todayKey);
+    const startKey = startInput ? String(startInput.value || "").trim() : "";
+    const endKey = endInput ? String(endInput.value || "").trim() : "";
+    if (startKey && endKey && startKey > endKey) {
+      body.innerHTML = "";
+      if (empty) {
+        empty.textContent = "Tanggal awal tidak boleh melewati tanggal akhir.";
+        empty.classList.remove("hidden");
+      }
+      if (period) period.textContent = "Rentang tanggal tidak valid";
+      return;
+    }
+
+    if (period) {
+      if (!startKey && !endKey) period.textContent = "Seluruh riwayat";
+      else if (startKey && endKey) period.textContent = localDateLabel(startKey) + " – " + localDateLabel(endKey);
+      else if (startKey) period.textContent = "Mulai " + localDateLabel(startKey);
+      else period.textContent = "Sampai " + localDateLabel(endKey);
+    }
 
     const allowedTypes = new Set(["setoran", "setoran_kehadiran", "ujian_semester"]);
+    const studentHall = new Map();
+    (window.masterSantri || []).forEach((student) => {
+      const nameKey = normalizeName(student.nama);
+      if (nameKey) studentHall.set(nameKey, String(student.halaqah || "").trim());
+    });
+
     const grouped = new Map();
     window.masterHalaqah
       .filter((item) => String(item.status || "Aktif") === "Aktif")
@@ -564,17 +688,18 @@
       }));
 
     window.records.forEach((record) => {
-      if (!allowedTypes.has(String(record.tipe || "").trim())) return;
-      const groupName = String(record.halaqah || "").trim();
-      if (!groupName || !grouped.has(groupName)) return;
+      if (!allowedTypes.has(String(record.tipe || "").trim().toLowerCase())) return;
       const key = localDateKey(record.tanggal);
-      if (!key) return;
+      if (!key || (startKey && key < startKey) || (endKey && key > endKey)) return;
+
+      const recordedHall = String(record.halaqah || "").trim();
+      const groupName = recordedHall || studentHall.get(normalizeName(record.nama_santri)) || "";
+      if (!groupName || !grouped.has(groupName)) return;
+
       const group = grouped.get(groupName);
+      group.recentCount++;
+      group.recentDays.add(key);
       if (!group.lastKey || key > group.lastKey) group.lastKey = key;
-      if (key >= startKey && key <= todayKey) {
-        group.recentCount++;
-        group.recentDays.add(key);
-      }
     });
 
     const rows = [...grouped.values()].sort((a, b) =>
@@ -605,13 +730,23 @@
     });
 
     if (empty) {
-      empty.textContent = rows.length ? "" : "Belum ada data halaqah aktif.";
+      empty.textContent = rows.length ? "" : "Belum ada catatan pada rentang tanggal ini.";
       empty.classList.toggle("hidden", rows.length > 0);
     }
   }
 
   window.renderMonitorInputHalaqah = renderMonitorInputHalaqah;
   window.addEventListener("rhs:data-loaded", renderMonitorInputHalaqah);
+  ["monitor-halaqah-start", "monitor-halaqah-end"].forEach((id) => {
+    const input = $(id);
+    if (input) input.addEventListener("change", renderMonitorInputHalaqah);
+  });
+  const resetMonitorFilter = $("monitor-halaqah-reset");
+  if (resetMonitorFilter) resetMonitorFilter.addEventListener("click", () => {
+    if ($("monitor-halaqah-start")) $("monitor-halaqah-start").value = "";
+    if ($("monitor-halaqah-end")) $("monitor-halaqah-end").value = "";
+    renderMonitorInputHalaqah();
+  });
   renderMonitorInputHalaqah();
 
   const csvButton = $("export-rekap-kelas-csv-btn");
