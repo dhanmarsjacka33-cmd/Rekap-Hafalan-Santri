@@ -305,18 +305,31 @@
 
       // Pakai catatan ujian terbaru; baca beberapa kolom label untuk
       // mengakomodasi catatan lama yang menaruh tipe ujian di kolom berbeda.
-      const latestExams = new Map();
       const matchingExamRecords = records.filter((record) =>
         String(record.tipe || "").trim().toLowerCase() === "ujian_semester" &&
         normalizeName(record.nama_santri) === studentKey
       );
+      const latestScoredExams = new Map();
+      const latestUnscoredExams = new Map();
       matchingExamRecords.forEach((record) => {
         const type = examTypeOf(record);
         if (!examTypes.some((exam) => exam.key === type)) return;
-        const previous = latestExams.get(type);
+
+        // Catatan terbaru yang memiliki nilai valid diprioritaskan agar
+        // catatan susulan yang belum diisi tidak mengosongkan nilai lama.
+        const target = examScoreOf(record) === "-"
+          ? latestUnscoredExams
+          : latestScoredExams;
+        const previous = target.get(type);
         if (!previous || timestampOf(record.tanggal) >= timestampOf(previous.tanggal)) {
-          latestExams.set(type, record);
+          target.set(type, record);
         }
+      });
+      const latestExams = new Map();
+      examTypes.forEach((exam) => {
+        const selected = latestScoredExams.get(exam.key) ||
+          latestUnscoredExams.get(exam.key);
+        if (selected) latestExams.set(exam.key, selected);
       });
 
       const pts = ptsRange(allHistory, history, latestExams.get("uts tahfidz"));
