@@ -191,7 +191,11 @@ function updateSantri(data) {
         sheet.getRange(i + 1, 7).setValue(data.sumber || rows[i][6] || 'custom');
         sheet.getRange(i + 1, 8).setValue(data.catatan !== undefined ? data.catatan : (rows[i][7] || ''));
 
-        if (oldName !== newName) syncSantriNameInDb(oldName, newName);
+        if (oldName !== newName) {
+          const dbSheetForIdentity = getDbSheet();
+          // Setelah Santri ID tersedia, nama lama di Database adalah jejak historis.
+          if (!getSantriIdColumn_(dbSheetForIdentity)) syncSantriNameInDb(oldName, newName);
+        }
         return ok({});
       }
     }
@@ -348,9 +352,12 @@ function syncHalaqahName(oldName, newName) {
       if (String(sRows[i][3]) === oldName) sSheet.getRange(i + 1, 4).setValue(newName);
     }
     const dbSheet = getDbSheet();
-    const dRows = dbSheet.getDataRange().getValues();
-    for (let i = 1; i < dRows.length; i++) {
-      if (String(dRows[i][3]) === oldName) dbSheet.getRange(i + 1, 4).setValue(newName);
+    // Jika Database sudah memakai Santri ID, jangan ubah Halaqah historis.
+    if (dbSheet && !getSantriIdColumn_(dbSheet)) {
+      const dRows = dbSheet.getDataRange().getValues();
+      for (let i = 1; i < dRows.length; i++) {
+        if (String(dRows[i][3]) === oldName) dbSheet.getRange(i + 1, 4).setValue(newName);
+      }
     }
   } catch (e) { Logger.log('syncHalaqahName: ' + e); }
 }
@@ -364,8 +371,10 @@ function getData() {
     if (!sheet) return [];
     const data = sheet.getDataRange().getValues();
     if (data.length <= 1) return [];
+    const santriIdIndex = data[0].map(normalizeIdentityMigrationValue_).indexOf('santri id');
     return data.slice(1).map(row => ({
-      __backendId: String(row[0] || ''), nama_santri: String(row[1] || ''),
+      __backendId: String(row[0] || ''), santri_id: santriIdIndex >= 0 ? String(row[santriIdIndex] || '') : '',
+      nama_santri: String(row[1] || ''),
       kelas: String(row[2] || ''), halaqah: String(row[3] || ''),
       tanggal: row[4] instanceof Date ? row[4].toISOString() : String(row[4] || ''),
       juz: String(row[5] || ''), surah: String(row[6] || ''), ayat: String(row[7] || ''),
@@ -381,11 +390,17 @@ function createRecord(data) {
     lock.waitLock(10000);
     const sheet = getDbSheet();
     const id = Utilities.getUuid();
-    sheet.appendRow([id, data.nama_santri || '', data.kelas || '', data.halaqah || '',
-                     data.tanggal || new Date().toISOString(), data.juz || '', data.surah || '',
-                     data.ayat || '', data.jumlah_baris || 0, data.status || '',
-                     data.evaluasi || '', data.tipe || '', data.kehadiran || '']);
-    return ok({ id: id });
+    const row = [id, data.nama_santri || '', data.kelas || '', data.halaqah || '',
+      data.tanggal || new Date().toISOString(), data.juz || '', data.surah || '',
+      data.ayat || '', data.jumlah_baris || 0, data.status || '',
+      data.evaluasi || '', data.tipe || '', data.kehadiran || ''];
+    const idCol = getSantriIdColumn_(sheet);
+    if (idCol) {
+      while (row.length < idCol) row.push('');
+      row[idCol - 1] = resolveMasterSantriIdByName_(data.nama_santri);
+    }
+    sheet.appendRow(row);
+    return ok({ id: id, santri_id: idCol ? row[idCol - 1] : '' });
   } catch (e) { return err(e.toString()); }
   finally { lock.releaseLock(); }
 }
@@ -403,6 +418,8 @@ function updateRecord(data) {
           data.tanggal, data.juz, data.surah, data.ayat,
           data.jumlah_baris, data.status, data.evaluasi, data.tipe, data.kehadiran
         ]]);
+        const idCol = getSantriIdColumn_(sheet);
+        if (idCol && data.santri_id !== undefined) sheet.getRange(i + 1, idCol).setValue(data.santri_id || '');
         return ok({});
       }
     }
@@ -438,15 +455,20 @@ function processBulkAttendance(attendances) {
     lock.waitLock(15000);
     const sheet = getDbSheet();
     const rows = sheet.getDataRange().getValues();
+    const idCol = getSantriIdColumn_(sheet);
     let updatedCount = 0, addedCount = 0, skippedCount = 0;
 
     attendances.forEach(att => {
       let foundIndex = -1, hasSetoran = false;
       const attDateString = String(att.tanggal).split('T')[0];
+      const requestedSantriId = String(att.santri_id || att.santriId || resolveMasterSantriIdByName_(att.nama_santri) || '');
 
       for (let i = 1; i < rows.length; i++) {
         const row = rows[i];
-        if (String(row[1]) !== String(att.nama_santri)) continue;
+        const sameStudent = idCol && requestedSantriId
+          ? String(row[idCol - 1] || '') === requestedSantriId
+          : String(row[1]) === String(att.nama_santri);
+        if (!sameStudent) continue;
         const rowDateString = row[4] instanceof Date
           ? Utilities.formatDate(row[4], Session.getScriptTimeZone(), 'yyyy-MM-dd')
           : String(row[4]).split('T')[0];
@@ -468,6 +490,10 @@ function processBulkAttendance(attendances) {
         const id = Utilities.getUuid();
         const newRow = [id, att.nama_santri, att.kelas || '', att.halaqah || '',
                        att.tanggal, '', '', '', 0, '', '', 'kehadiran', att.kehadiran];
+        if (idCol) {
+          while (newRow.length < idCol) newRow.push('');
+          newRow[idCol - 1] = requestedSantriId;
+        }
         sheet.appendRow(newRow);
         rows.push(newRow);
         addedCount++;
@@ -486,20 +512,25 @@ function processBulkAttendance(attendances) {
 function getRiwayatSetoran(data) {
   try {
     const santriNama = String((data && data.santriNama) || '').trim();
+    const santriId = String((data && (data.santriId || data.santri_id)) || '').trim();
     const limit = Math.min(Number((data && data.limit) || 5), 50);
     const sebelumTanggal = data && data.sebelumTanggal ? new Date(data.sebelumTanggal) : null;
 
-    if (!santriNama) return err('santriNama wajib diisi');
+    if (!santriNama && !santriId) return err('santriNama atau santriId wajib diisi');
 
     const sheet = getDbSheet();
     if (!sheet) return ok({ records: [], total: 0 });
 
     const rows = sheet.getDataRange().getValues();
+    const idCol = getSantriIdColumn_(sheet);
     const matches = [];
 
     for (let i = 1; i < rows.length; i++) {
       const row = rows[i];
-      if (String(row[1] || '') !== santriNama) continue;
+      const sameStudent = santriId && idCol
+        ? String(row[idCol - 1] || '') === santriId
+        : String(row[1] || '') === santriNama;
+      if (!sameStudent) continue;
 
       const tipe = String(row[11] || '');
       if (tipe !== 'setoran' && tipe !== 'setoran_kehadiran') continue;
@@ -1155,4 +1186,243 @@ function doOptions(e) {
       'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type'
     });
+}
+
+// ============================================================
+// MIGRASI IDENTITAS SANTRI — SANTRI ID PERMANEN
+// Sumber: audit Database + Audit Log + Master Santri dan keputusan verifikasi pengguna.
+// Fungsi previewSantriIdMigration() hanya membaca.
+// Fungsi applySantriIdMigration() membuat backup Database lalu mengisi kolom Santri ID.
+// Nama/kelas/halaqah/tanggal/nilai historis TIDAK ditimpa.
+// ============================================================
+
+const VERIFIED_SANTRI_ID_ALIASES_ = [
+  ["Muhamad Rizal Gunawan","8.1","Halaqah 5","22601152-376b-4cfb-bc50-f260b011d3ef"],
+  ["Muhammad Rifa'i","9.2","Halaqah 2","186e7159-2dc5-46a1-b96e-bcfba5d31dbd"],
+  ["Muhammad rifati","9.2","Halaqah 3","186e7159-2dc5-46a1-b96e-bcfba5d31dbd"],
+  ["Wafa fadhilah","11.2","Halaqah 13","ede94ebd-e35e-4b65-8852-ec231ac9f8c0"],
+  ["Ika Silvia","12.2","Halaqah 15","062c1dbe-8a94-41f1-b5f6-6750fc881487"],
+  ["Sahla nur athifa","10","Halaqah 13","6629e498-8542-423a-96e3-39e7ab733a70"],
+  ["Fatimah Zahro","12.2","Halaqah 15","ea9c4239-1bdc-4848-beab-ab6de2b4415d"],
+  ["Muhamad rizal gunawan","8.2","Halaqah 5","22601152-376b-4cfb-bc50-f260b011d3ef"],
+  ["Asma Izatunisa","8.3","Halaqah 10","3468d463-4a83-4b22-a3bd-179af0d5472b"],
+  ["Assyifa Tri Rahmadani","10","Halaqah 13","98fd9c7f-3523-4f40-93f6-b1380c950141"],
+  ["Azzahra Adelia","11.2","Halaqah 14","aa89da78-8360-47b1-a596-df06bb583796"],
+  ["M fatir syatibi","10","Halaqah 7","8f4c0941-7f41-4c98-a404-fa63584d0a3a"],
+  ["Putty salisa","11.2","Halaqah 14","35ab32e3-3523-4083-85f5-d41e81d3f268"],
+  ["Qaila safira","11.2","Halaqah 14","54fb4ac2-d3fa-4217-821f-4b89183edd5f"],
+  ["Syiffa nurrahmah","11.2","Halaqah 14","d1208ba9-7237-488d-bb1d-b4afc17b7487"],
+  ["Wafa Fadhwa Syuhada Asshiyamah","11.2","Halaqah 13","ede94ebd-e35e-4b65-8852-ec231ac9f8c0"],
+  ["Muhamad zaidan zaen","8.1","Halaqah 5","ef3e69f8-af00-41b7-9b00-98b7245eb23a"],
+  ["Andini","11.2","Halaqah 13","2855a528-9f68-457b-8fc6-43d23db18650"],
+  ["Fatimah Zahro","10","Halaqah 15","ea9c4239-1bdc-4848-beab-ab6de2b4415d"],
+  ["Ika Silvia","11.2","Halaqah 15","062c1dbe-8a94-41f1-b5f6-6750fc881487"],
+  ["Sahla Nur Athifa","11.2","Halaqah 13","6629e498-8542-423a-96e3-39e7ab733a70"],
+  ["Adam Dae","12.1","Halaqah 8","8cc52f72-53a1-44d5-887b-55e642265059"],
+  ["afghani Rauf","9.1","Halaqah 2","a61c8d08-f8d2-46f6-91b7-a5764f710dfd"],
+  ["Alfarq Fathan Azzamy","7.1","Halaqah 4","3802af24-8075-47db-b036-74223bec77ab"],
+  ["Anisa Al Zatna","8.3","Halaqah 11","fa3c23a7-ef91-4cae-9481-4ed80debe304"],
+  ["Aulia Qurrita'ayun","11.2","Halaqah 14","54db638e-6a16-469a-9596-1086e2acc35a"],
+  ["Firmasyah","8.2","Halaqah 2","d9d22a8f-192b-4979-9b72-4725297a15b1"],
+  ["Gavin Muhammad fairuz","9.2","Halaqah 2","1ceadf38-4d0a-4171-80d8-b59f6547b800"],
+  ["Kayla Salwa","11.2","Halaqah 13","0e144bff-a6ed-462a-bbd5-7f9c54e66981"],
+  ["Miftahul rafi","9.2","Halaqah 2","b9740999-5b5a-40bf-b9bf-76ecd77211e7"],
+  ["Priscilla dela","11.2","Halaqah 14","af4f74fa-4d7d-4b86-b09a-00c292e31d93"],
+  ["Rani","12.2","Halaqah 15","24362855-f945-49d2-b14c-052119209fed"],
+  ["Ardito Sadewo","10","Halaqah 7","aa44be1b-b554-4bf8-992b-f9427d48737e"],
+  ["Fatih ahzami","11.1","Halaqah 6","b34beb3a-2b89-45a4-ace9-fdc72405a056"],
+  ["Rizki alifansyah","9.1","Halaqah 3","cd1aaf79-f32c-46bb-8cef-3418fc3f0325"],
+  ["Wafa Fadhwa Syuhada Ash-Shiyamah","11.2","Halaqah 13","ede94ebd-e35e-4b65-8852-ec231ac9f8c0"],
+  ["Ikhsan","7.1","Halaqah 4","978b2718-d253-49b8-ad12-260a1557b4cb"],
+  ["Arjuna Said","12","Halaqah 6","a2789557-50ba-46da-8a99-f18b1c1f6ea0"],
+  ["Ahmad rafiq nurmasyah","7.1","Halaqah 4","29f3dbbc-8b7f-4b99-98d1-688dc77b1da4"],
+  ["Al-ghifari aqsa","11","Halaqah 7","b74b05d4-7b7a-457d-82a0-d91ffa7faecf"],
+  ["Ahmad ainun najib","10","Halaqah 6","81b9c4c4-b6a7-452d-aaf5-0e40504cb1d6"],
+  ["Ahmad ainun najib","11.1","Halaqah 6","81b9c4c4-b6a7-452d-aaf5-0e40504cb1d6"],
+  ["Mahesa","9.2","Halaqah 2","c89fa8fb-0e63-4dbe-8cad-9eb0fe7b904f"],
+  ["Ahmad Nur Ridho","8.2","Halaqah 1","5ea0a6e1-130d-488d-910d-ebc738cd1676"],
+  ["Aisyah Ayu","12.2","Halaqah 15","f531bc02-f4d7-4d80-b5a6-10cd7181060e"],
+  ["Syafa nuraida","12.2","Halaqah 15","c435f207-a107-48ea-a15c-5f7a10e75990"]
+];
+
+function normalizeIdentityMigrationValue_(value) {
+  return String(value == null ? '' : value).trim().toLowerCase().replace(/\\s+/g, ' ');
+}
+
+function identityMigrationKey_(name, kelas, halaqah) {
+  return [
+    normalizeIdentityMigrationValue_(name),
+    normalizeIdentityMigrationValue_(kelas),
+    normalizeIdentityMigrationValue_(halaqah)
+  ].join('||');
+}
+
+function getSantriIdColumn_(sheet) {
+  if (!sheet || sheet.getLastColumn() < 1) return 0;
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const idx = headers.map(normalizeIdentityMigrationValue_).indexOf('santri id');
+  return idx >= 0 ? idx + 1 : 0;
+}
+
+function resolveMasterSantriIdByName_(nama) {
+  const key = normalizeIdentityMigrationValue_(nama);
+  if (!key) return '';
+  const master = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_SANTRI);
+  if (!master || master.getLastRow() < 2) return '';
+  const rows = master.getDataRange().getValues().slice(1).filter(r => r[0]);
+  const matches = rows.filter(r => normalizeIdentityMigrationValue_(r[1]) === key);
+  const active = matches.filter(r => normalizeIdentityMigrationValue_(r[5] || 'Aktif') === 'aktif');
+  if (active.length === 1) return String(active[0][0]);
+  if (active.length > 1) return '';
+  return matches.length === 1 ? String(matches[0][0]) : '';
+}
+
+function buildSantriIdMigrationPlan_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const db = ss.getSheetByName(SHEET_NAME);
+  const master = ss.getSheetByName(SH_MASTER_SANTRI);
+  if (!db) return { isOk: false, message: 'Sheet Database tidak ditemukan.' };
+  if (!master) return { isOk: false, message: 'Sheet Master_Santri tidak ditemukan.' };
+
+  const data = db.getDataRange().getValues();
+  const masterData = master.getDataRange().getValues().slice(1).filter(r => r[0]);
+  if (!data.length || data.length < 2) return { isOk: false, message: 'Database kosong.' };
+
+  const idIdx = data[0].map(normalizeIdentityMigrationValue_).indexOf('santri id');
+  const idColumn = idIdx >= 0 ? idIdx + 1 : data[0].length + 1;
+  const masterIds = new Set(masterData.map(r => String(r[0])));
+  const byName = new Map();
+  masterData.forEach(r => {
+    const key = normalizeIdentityMigrationValue_(r[1]);
+    if (!key) return;
+    if (!byName.has(key)) byName.set(key, []);
+    byName.get(key).push(r);
+  });
+
+  const aliases = new Map();
+  let invalidAliasTargets = 0;
+  VERIFIED_SANTRI_ID_ALIASES_.forEach(a => {
+    if (!masterIds.has(String(a[3]))) { invalidAliasTargets++; return; }
+    aliases.set(identityMigrationKey_(a[0], a[1], a[2]), String(a[3]));
+  });
+
+  const outputIds = [];
+  const stats = { aliasMapped: 0, exactNameMapped: 0, existingIdPreserved: 0,
+    unresolved: 0, deletionLogsSkipped: 0, invalidExistingIds: 0,
+    invalidAliasTargets: invalidAliasTargets };
+  const unresolvedExamples = [];
+
+  for (let i = 1; i < data.length; i++) {
+    const row = data[i];
+    const tipe = normalizeIdentityMigrationValue_(row[11]);
+    const existingId = idIdx >= 0 ? String(row[idIdx] || '').trim() : '';
+    if (tipe === 'hapus_santri') {
+      outputIds.push([existingId]);
+      stats.deletionLogsSkipped++;
+      continue;
+    }
+    if (existingId) {
+      outputIds.push([existingId]);
+      stats.existingIdPreserved++;
+      if (!masterIds.has(existingId)) stats.invalidExistingIds++;
+      continue;
+    }
+
+    const aliasId = aliases.get(identityMigrationKey_(row[1], row[2], row[3]));
+    if (aliasId) {
+      outputIds.push([aliasId]);
+      stats.aliasMapped++;
+      continue;
+    }
+
+    const nameKey = normalizeIdentityMigrationValue_(row[1]);
+    const matches = byName.get(nameKey) || [];
+    const active = matches.filter(r => normalizeIdentityMigrationValue_(r[5] || 'Aktif') === 'aktif');
+    let matchedId = '';
+    if (active.length === 1) matchedId = String(active[0][0]);
+    else if (active.length === 0 && matches.length === 1) matchedId = String(matches[0][0]);
+
+    if (matchedId) {
+      outputIds.push([matchedId]);
+      stats.exactNameMapped++;
+    } else {
+      outputIds.push(['']);
+      stats.unresolved++;
+      if (unresolvedExamples.length < 30) {
+        unresolvedExamples.push({
+          row: i + 1, nama: String(row[1] || ''),
+          kelas: String(row[2] || ''), halaqah: String(row[3] || ''),
+          tipe: String(row[11] || '')
+        });
+      }
+    }
+  }
+
+  return {
+    isOk: true, db: db, idColumn: idColumn, hasIdColumn: idIdx >= 0,
+    outputIds: outputIds, stats: stats, unresolvedExamples: unresolvedExamples,
+    totalRecords: data.length - 1
+  };
+}
+
+function previewSantriIdMigration() {
+  const plan = buildSantriIdMigrationPlan_();
+  if (!plan.isOk) {
+    Logger.log(plan.message);
+    return plan;
+  }
+  Logger.log('=== PREVIEW MIGRASI SANTRI ID ===');
+  Logger.log('Total baris Database: ' + plan.totalRecords);
+  Logger.log('Kolom Santri ID: ' + (plan.hasIdColumn ? plan.idColumn : 'akan ditambahkan pada kolom ' + plan.idColumn));
+  Logger.log(JSON.stringify(plan.stats));
+  if (plan.unresolvedExamples.length) {
+    Logger.log('Contoh belum tertaut (maks. 30):');
+    plan.unresolvedExamples.forEach(x => Logger.log(
+      'Baris ' + x.row + ' | ' + x.nama + ' | kelas ' + x.kelas +
+      ' | ' + x.halaqah + ' | tipe ' + x.tipe
+    ));
+  }
+  return { isOk: true, totalRecords: plan.totalRecords, idColumn: plan.idColumn,
+    hasIdColumn: plan.hasIdColumn, stats: plan.stats, unresolvedExamples: plan.unresolvedExamples };
+}
+
+function applySantriIdMigration() {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    const plan = buildSantriIdMigrationPlan_();
+    if (!plan.isOk) return plan;
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const db = plan.db;
+    const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss');
+    let backupName = 'Backup_IDSantri_' + timestamp;
+    let suffix = 1;
+    while (ss.getSheetByName(backupName)) {
+      suffix++;
+      backupName = 'Backup_IDSantri_' + timestamp + '_' + suffix;
+    }
+
+    // Backup dibuat sebelum menambah kolom atau mengisi ID.
+    const backup = db.copyTo(ss);
+    backup.setName(backupName);
+
+    if (!plan.hasIdColumn) db.getRange(1, plan.idColumn).setValue('Santri ID');
+    if (plan.outputIds.length) {
+      db.getRange(2, plan.idColumn, plan.outputIds.length, 1).setValues(plan.outputIds);
+    }
+    SpreadsheetApp.flush();
+
+    Logger.log('=== MIGRASI SANTRI ID SELESAI ===');
+    Logger.log('Backup: ' + backupName);
+    Logger.log('Total baris: ' + plan.totalRecords);
+    Logger.log(JSON.stringify(plan.stats));
+    return { isOk: true, backupSheet: backupName, totalRecords: plan.totalRecords,
+      idColumn: plan.idColumn, stats: plan.stats };
+  } catch (e) {
+    Logger.log('applySantriIdMigration: ' + e);
+    return { isOk: false, message: String(e) };
+  } finally {
+    lock.releaseLock();
+  }
 }
