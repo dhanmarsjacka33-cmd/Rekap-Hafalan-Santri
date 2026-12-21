@@ -1332,9 +1332,10 @@ function buildSantriIdMigrationPlan_() {
 
   const outputIds = [];
   const stats = { aliasMapped: 0, exactNameMapped: 0, existingIdPreserved: 0,
-    unresolved: 0, deletionLogsSkipped: 0, invalidExistingIds: 0,
-    invalidAliasTargets: invalidAliasTargets };
+    unresolved: 0, deletionLogsSkipped: 0, nonStudentRowsSkipped: 0,
+    invalidExistingIds: 0, invalidAliasTargets: invalidAliasTargets };
   const unresolvedExamples = [];
+  const unresolvedGroupsMap = new Map();
 
   for (let i = 1; i < data.length; i++) {
     const row = data[i];
@@ -1345,6 +1346,16 @@ function buildSantriIdMigrationPlan_() {
       stats.deletionLogsSkipped++;
       continue;
     }
+
+    // Baris non-santri tidak boleh dianggap identitas yang belum tertaut.
+    // Tetap sisakan ID yang sudah ada (jika ada), tetapi jangan membuat ID santri baru.
+    const nonStudentTypes = ['profil_guru', 'hapus_guru', 'kehadiran_guru', 'agenda_tahfidz'];
+    if (!tipe || nonStudentTypes.indexOf(tipe) >= 0) {
+      outputIds.push([existingId]);
+      stats.nonStudentRowsSkipped++;
+      continue;
+    }
+
     if (existingId) {
       outputIds.push([existingId]);
       stats.existingIdPreserved++;
@@ -1372,19 +1383,39 @@ function buildSantriIdMigrationPlan_() {
     } else {
       outputIds.push(['']);
       stats.unresolved++;
-      if (unresolvedExamples.length < 30) {
-        unresolvedExamples.push({
-          row: i + 1, nama: String(row[1] || ''),
-          kelas: String(row[2] || ''), halaqah: String(row[3] || ''),
-          tipe: String(row[11] || '')
-        });
+      const unresolvedItem = {
+        row: i + 1, nama: String(row[1] || ''),
+        kelas: String(row[2] || ''), halaqah: String(row[3] || ''),
+        tipe: String(row[11] || '')
+      };
+      if (unresolvedExamples.length < 100) unresolvedExamples.push(unresolvedItem);
+
+      const groupKey = [
+        normalizeIdentityMigrationValue_(unresolvedItem.nama),
+        normalizeIdentityMigrationValue_(unresolvedItem.kelas),
+        normalizeIdentityMigrationValue_(unresolvedItem.halaqah),
+        normalizeIdentityMigrationValue_(unresolvedItem.tipe)
+      ].join('||');
+      let group = unresolvedGroupsMap.get(groupKey);
+      if (!group) {
+        group = {
+          nama: unresolvedItem.nama, kelas: unresolvedItem.kelas,
+          halaqah: unresolvedItem.halaqah, tipe: unresolvedItem.tipe,
+          jumlahBaris: 0, contohBaris: unresolvedItem.row
+        };
+        unresolvedGroupsMap.set(groupKey, group);
       }
+      group.jumlahBaris++;
     }
   }
+
+  const unresolvedGroups = Array.from(unresolvedGroupsMap.values())
+    .sort((a, b) => b.jumlahBaris - a.jumlahBaris);
 
   return {
     isOk: true, db: db, idColumn: idColumn, hasIdColumn: idIdx >= 0,
     outputIds: outputIds, stats: stats, unresolvedExamples: unresolvedExamples,
+    unresolvedGroups: unresolvedGroups,
     totalRecords: data.length - 1
   };
 }
@@ -1399,15 +1430,23 @@ function previewSantriIdMigration() {
   Logger.log('Total baris Database: ' + plan.totalRecords);
   Logger.log('Kolom Santri ID: ' + (plan.hasIdColumn ? plan.idColumn : 'akan ditambahkan pada kolom ' + plan.idColumn));
   Logger.log(JSON.stringify(plan.stats));
+  if (plan.unresolvedGroups.length) {
+    Logger.log('Kelompok santri yang belum tertaut:');
+    plan.unresolvedGroups.forEach(x => Logger.log(
+      x.jumlahBaris + ' baris | ' + x.nama + ' | kelas ' + x.kelas +
+      ' | ' + x.halaqah + ' | tipe ' + x.tipe + ' | contoh baris ' + x.contohBaris
+    ));
+  }
   if (plan.unresolvedExamples.length) {
-    Logger.log('Contoh belum tertaut (maks. 30):');
+    Logger.log('Contoh baris belum tertaut (maks. 100):');
     plan.unresolvedExamples.forEach(x => Logger.log(
       'Baris ' + x.row + ' | ' + x.nama + ' | kelas ' + x.kelas +
       ' | ' + x.halaqah + ' | tipe ' + x.tipe
     ));
   }
   return { isOk: true, totalRecords: plan.totalRecords, idColumn: plan.idColumn,
-    hasIdColumn: plan.hasIdColumn, stats: plan.stats, unresolvedExamples: plan.unresolvedExamples };
+    hasIdColumn: plan.hasIdColumn, stats: plan.stats,
+    unresolvedExamples: plan.unresolvedExamples, unresolvedGroups: plan.unresolvedGroups };
 }
 
 function applySantriIdMigration() {
