@@ -636,6 +636,99 @@
         margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
       };
 
+      // Batas Hafalan menampilkan seluruh riwayat sejak input pertama
+      // hingga setoran terakhir yang tersedia, tanpa dibatasi periode ujian.
+      const boundsSheet = workbook.addWorksheet("Batas Hafalan", {
+        views: [{ state: "frozen", ySplit: 2 }]
+      });
+      boundsSheet.mergeCells("A1:J1");
+      boundsSheet.getCell("A1").value =
+        "BATAS HAFALAN SELURUH RIWAYAT · " + result.title;
+      boundsSheet.getCell("A1").font = {
+        bold: true, color: { argb: "FFFFFFFF" }, size: 12
+      };
+      boundsSheet.getCell("A1").fill = {
+        type: "pattern", pattern: "solid", fgColor: { argb: "FF1F6F54" }
+      };
+      boundsSheet.getCell("A1").alignment = {
+        horizontal: "center", vertical: "middle"
+      };
+      boundsSheet.getRow(1).height = 28;
+      boundsSheet.mergeCells("A2:J2");
+      boundsSheet.getCell("A2").value =
+        "Batas bawah = setoran pertama sejak awal pencatatan aplikasi; batas atas = setoran terakhir yang tercatat. Semua kategori setoran diperhitungkan untuk lokasi hafalan.";
+      boundsSheet.getCell("A2").font = {
+        italic: true, color: { argb: "FF57534E" }, size: 9
+      };
+      boundsSheet.getCell("A2").alignment = {
+        wrapText: true, vertical: "middle"
+      };
+      boundsSheet.getRow(2).height = 30;
+
+      const boundsHeaders = [
+        "No", "Nama Santri", "Kelas", "Halaqah",
+        "Tanggal Batas Bawah", "Hafalan Awal (Juz/Surat/Ayat)",
+        "Tanggal Batas Atas", "Hafalan Terakhir (Juz/Surat/Ayat)",
+        "Total Baris Sabaq", "Total Halaman Sabaq"
+      ];
+      const boundsHeader = boundsSheet.addRow(boundsHeaders);
+      boundsHeader.height = 32;
+      boundsHeader.eachCell((cell) => {
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 9 };
+        cell.fill = {
+          type: "pattern", pattern: "solid", fgColor: { argb: "FF397D62" }
+        };
+        cell.alignment = {
+          horizontal: "center", vertical: "middle", wrapText: true
+        };
+        cell.border = border;
+      });
+      [6, 28, 10, 16, 17, 26, 17, 26, 16, 17].forEach((width, index) => {
+        boundsSheet.getColumn(index + 1).width = width;
+      });
+
+      const boundsLocation = (location) => {
+        if (!location) return "-";
+        const parts = [location.juz, location.surah];
+        if (location.ayat && location.ayat !== "-") parts.push("Ayat " + location.ayat);
+        return parts.filter((value) => value && value !== "-").join(" · ") || "-";
+      };
+      result.rows.forEach((row, index) => {
+        const dataRow = boundsSheet.addRow([
+          index + 1, row.nama, row.kelas, row.halaqah,
+          row.firstDate, boundsLocation(row.first),
+          row.lastDate, boundsLocation(row.last),
+          row.totalLines, row.totalPages
+        ]);
+        dataRow.height = 24;
+        dataRow.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
+          cell.border = border;
+          cell.alignment = {
+            horizontal: [2, 6, 8].includes(columnNumber) ? "left" : "center",
+            vertical: "middle", wrapText: true
+          };
+          if (index % 2 === 1) {
+            cell.fill = {
+              type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAF8" }
+            };
+          }
+        });
+        [9, 10].forEach((columnNumber) => {
+          dataRow.getCell(columnNumber).numFmt = "0";
+        });
+      });
+      boundsSheet.autoFilter = {
+        from: "A3", to: "J" + (result.rows.length + 3)
+      };
+      boundsSheet.pageSetup = {
+        paperSize: boundsSheet.PAPER_SIZE_A4,
+        orientation: "landscape",
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+        margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
+      };
+
       // Lembar daftar nama santri selalu mengikuti filter ekspor yang sama.
       const rosterSheet = workbook.addWorksheet("Daftar Santri", {
         views: [{ state: "frozen", ySplit: 1 }]
