@@ -51,9 +51,17 @@
   // Rentang hafalan dinilai secara kumulatif sampai tanggal ujian PTS/PAS.
   // Jika ujian belum tercatat, gunakan seluruh riwayat Sabaq yang tersedia.
   function assessmentRange(history, examRecord) {
-    const cutoff = examRecord
-      ? timestampOf(examRecord.tanggal)
-      : Number.POSITIVE_INFINITY;
+    const emptyLocation = { juz: "", surah: "", ayat: "" };
+    if (!examRecord) {
+      return {
+        first: { ...emptyLocation },
+        last: { ...emptyLocation },
+        totalLines: "",
+        totalPages: ""
+      };
+    }
+
+    const cutoff = timestampOf(examRecord.tanggal);
     const items = history.filter((record) => timestampOf(record.tanggal) <= cutoff);
     const first = items[0] || null;
     const last = items[items.length - 1] || null;
@@ -61,8 +69,8 @@
       (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
     );
     return {
-      first: locationOf(first),
-      last: locationOf(last),
+      first: first ? locationOf(first) : { ...emptyLocation },
+      last: last ? locationOf(last) : { ...emptyLocation },
       totalLines,
       totalPages: Math.ceil(totalLines / 15)
     };
@@ -72,8 +80,8 @@
     const halaqah = $("laporan-halaqah")?.value || "";
     const kelas = $("laporan-kelas")?.value || "";
 
-    if (!kelas) {
-      alert("Pilih Kelas terlebih dahulu pada filter Laporan/Rapor Santri.");
+    if (!kelas && !halaqah) {
+      alert("Pilih minimal satu filter: Halaqah atau Kelas pada bagian Laporan/Rapor Santri.");
       return null;
     }
     if (!Array.isArray(window.masterSantri) || !Array.isArray(window.records)) {
@@ -127,10 +135,16 @@
       const exams = {};
       examTypes.forEach((exam) => {
         const record = latestExams.get(exam.key) || null;
+        const evaluation = String(record?.evaluasi || "");
+        const fashahahMatch = evaluation.match(/Fashahah:\s*([0-9]+(?:[.,][0-9]+)?)/i);
         exams[exam.key] = {
           date: record ? dateLabel(record.tanggal) : "-",
           score: record ? displayValue(record.ayat) : "-",
-          predicate: record ? displayValue(record.status) : "-"
+          predicate: record ? displayValue(record.status) : "-",
+          kelancaran: record ? displayValue(record.juz) : "-",
+          tajwid: record ? displayValue(record.jumlah_baris) : "-",
+          fashahah: record && fashahahMatch ? fashahahMatch[1].replace(",", ".") : "-",
+          notes: record ? evaluation.replace(/\s*\|\s*Fashahah:.*$/i, "").trim() : "-"
         };
       });
 
@@ -144,7 +158,7 @@
         lastDate: last ? dateLabel(last.tanggal) : "-",
         last: locationOf(last),
         totalLines,
-        totalPages: (totalLines / 15).toFixed(2),
+        totalPages: Math.ceil(totalLines / 15),
         pts,
         pas,
         exams
@@ -155,7 +169,10 @@
       rows,
       kelas,
       halaqah,
-      title: "Kelas " + kelas + (halaqah ? " · " + halaqah : " · Semua Halaqah")
+      title: [
+        kelas ? "Kelas " + kelas : "Semua Kelas",
+        halaqah || "Semua Halaqah"
+      ].join(" · ")
     };
   }
 
@@ -312,15 +329,82 @@
         margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
       };
 
+      // Sheet tambahan agar nilai Ujian Tahsin/Iqra tetap ikut diekspor
+      // tanpa mengubah susunan kolom utama PTS/PAS yang telah disetujui.
+      const tahsinSheet = workbook.addWorksheet("Ujian Tahsin-Iqra", {
+        views: [{ state: "frozen", ySplit: 1 }]
+      });
+      const tahsinHeaders = [
+        "No", "Nama Santri", "Kelas", "Halaqah", "Tanggal Ujian",
+        "Nilai", "Predikat", "Kelancaran", "Tajwid", "Fashahah", "Catatan"
+      ];
+      const tahsinHeader = tahsinSheet.addRow(tahsinHeaders);
+      tahsinHeader.height = 28;
+      tahsinHeader.eachCell((cell) => {
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F6F54" } };
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        cell.border = border;
+      });
+      [6, 28, 12, 20, 16, 10, 18, 13, 10, 11, 34].forEach((width, index) => {
+        tahsinSheet.getColumn(index + 1).width = width;
+      });
+
+      let tahsinRowCount = 0;
+      result.rows.forEach((row) => {
+        const exam = row.exams["ujian tahsin/iqra"];
+        if (!exam || exam.score === "-") return;
+        tahsinRowCount++;
+        const dataRow = tahsinSheet.addRow([
+          tahsinRowCount, row.nama, row.kelas, row.halaqah, exam.date,
+          excelValue(exam.score), exam.predicate, excelValue(exam.kelancaran),
+          excelValue(exam.tajwid), excelValue(exam.fashahah), exam.notes
+        ]);
+        dataRow.height = 22;
+        dataRow.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
+          cell.border = border;
+          cell.alignment = {
+            horizontal: columnNumber === 2 || columnNumber === 11 ? "left" : "center",
+            vertical: "middle",
+            wrapText: true
+          };
+          if (tahsinRowCount % 2 === 0) {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAF8" } };
+          }
+        });
+        [6, 8, 9, 10].forEach((columnNumber) => {
+          const cell = dataRow.getCell(columnNumber);
+          if (typeof cell.value === "number") cell.numFmt = "0";
+        });
+      });
+
+      if (!tahsinRowCount) {
+        const emptyRow = tahsinSheet.addRow(["Belum ada data Ujian Tahsin/Iqra untuk filter ini."]);
+        tahsinSheet.mergeCells("A2:K2");
+        emptyRow.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
+        emptyRow.getCell(1).font = { italic: true, color: { argb: "FF78716C" } };
+      }
+      tahsinSheet.pageSetup = {
+        paperSize: tahsinSheet.PAPER_SIZE_A4,
+        orientation: "landscape",
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+        margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
+      };
+
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      const safeClass = result.kelas.replace(/[^a-z0-9._-]+/gi, "_");
+      const safeScope = [
+        result.kelas ? "kelas_" + result.kelas : "semua_kelas",
+        result.halaqah ? "halaqah_" + result.halaqah : "semua_halaqah"
+      ].join("_").replace(/[^a-z0-9._-]+/gi, "_");
       link.href = url;
-      link.download = "rekap_nilai_kelas_" + safeClass + "_" +
+      link.download = "rekap_nilai_" + safeScope + "_" +
         new Date().toLocaleDateString("en-CA") + ".xlsx";
       document.body.appendChild(link);
       link.click();
@@ -403,7 +487,7 @@
       "<th style='width:6%'>Baris</th><th style='width:7%'>Halaman</th>" +
       "<th style='width:9%'>UTS</th><th style='width:9%'>UAS</th><th style='width:10%'>Tahsin/Iqra</th>" +
       "</tr></thead><tbody>" + body + "</tbody></table>" +
-      "<p class='note'>Jumlah halaman dihitung dari total baris hafalan baru (Sabaq): 15 baris = 1 halaman. Nilai ujian menggunakan nilai rata-rata terbaru dari setiap jenis ujian.</p>" +
+      "<p class='note'>Jumlah halaman dibulatkan ke atas: 15 baris = 1 halaman. PTS/PAS memakai catatan ujian terbaru yang sesuai; lembar Excel tambahan memuat rincian nilai Tahsin/Iqra.</p>" +
       "<script>window.onload=function(){setTimeout(function(){window.print();},300)};<\/script>" +
       "</body></html>"
     );
