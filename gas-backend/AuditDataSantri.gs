@@ -23,7 +23,7 @@ function auditSetoranDanUTSKelas71() {
   }
 
   const norm = value => String(value == null ? '' : value)
-    .normalize('NFKC').trim().toLowerCase().replace(/\\s+/g, ' ');
+    .normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
   const headerIndex = (headers, label, fallback) => {
     const i = headers.findIndex(h => norm(h) === norm(label));
     return i >= 0 ? i : fallback;
@@ -119,11 +119,11 @@ function auditSetoranDanUTSKelas71() {
   const blankCategoryExamples = [];
   setoranRows.forEach(r => {
     const ev = r.evaluasi;
-    if (/\\[sabqi\\]/i.test(ev)) categoryCounts['Sabqi eksplisit']++;
-    else if (/\\[manzil\\]/i.test(ev)) categoryCounts['Manzil eksplisit']++;
-    else if (/\\[sabaq\\]/i.test(ev)) categoryCounts['Sabaq eksplisit']++;
-    else if (/\\[murojaah\\]/i.test(ev)) categoryCounts['Murojaah lama (dipetakan Sabqi)']++;
-    else if (/\\[ziyadah\\]/i.test(ev)) categoryCounts['Ziyadah lama (fallback Sabaq)']++;
+    if (/\[sabqi\]/i.test(ev)) categoryCounts['Sabqi eksplisit']++;
+    else if (/\[manzil\]/i.test(ev)) categoryCounts['Manzil eksplisit']++;
+    else if (/\[sabaq\]/i.test(ev)) categoryCounts['Sabaq eksplisit']++;
+    else if (/\[murojaah\]/i.test(ev)) categoryCounts['Murojaah lama (dipetakan Sabqi)']++;
+    else if (/\[ziyadah\]/i.test(ev)) categoryCounts['Ziyadah lama (fallback Sabaq)']++;
     else if (!ev) {
       categoryCounts['Evaluasi kosong (fallback Sabaq)']++;
       if (blankCategoryExamples.length < 30) blankCategoryExamples.push(r);
@@ -136,7 +136,7 @@ function auditSetoranDanUTSKelas71() {
   const examRows = dbRows.filter(r => r.tipe === 'ujian_semester');
   const utsRows = examRows.filter(r => {
     const label = [r.surah, r.evaluasi].join(' ').toLowerCase();
-    return /\\b(uts|pts)\\b/.test(label) ||
+    return /\b(uts|pts)\b/.test(label) ||
       label.includes('ujian tengah semester') ||
       label.includes('penilaian tengah semester');
   });
