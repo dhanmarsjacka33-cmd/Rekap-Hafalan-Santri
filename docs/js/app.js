@@ -1300,7 +1300,19 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
   byId("rpt-print-date").textContent = new Date().toLocaleDateString("id-ID", {day: 'numeric', month: 'long', year: 'numeric'});
 
   const allSetor = all.filter(r => r.tipe === "setoran_kehadiran").sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)); 
-  const allSetoranForBounds = all.filter(r => ["setoran_kehadiran", "setoran"].includes(String(r.tipe || "").trim().toLowerCase())).sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal));
+
+  // Batas hafalan adalah riwayat menyeluruh sejak input pertama di aplikasi,
+  // tidak ikut terpotong oleh filter tanggal rapor.
+  const allSetoranForBounds = (window.records || [])
+    .filter(r =>
+      recordBelongsToStudent(r, student) &&
+      ["setoran_kehadiran", "setoran"].includes(String(r.tipe || "").trim().toLowerCase()) &&
+      !!dateKey(r.tanggal)
+    )
+    .sort((a, b) =>
+      dateKey(a.tanggal).localeCompare(dateKey(b.tanggal)) ||
+      new Date(a.tanggal).getTime() - new Date(b.tanggal).getTime()
+    );
   const ziyadahAsc = [...allSetor].filter(r => parseCat(r.evaluasi) === "Sabaq").sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal)); 
   const murojaah = allSetor.filter(r => parseCat(r.evaluasi) === "Sabqi"); 
   const firstZ = allSetoranForBounds[0], lastZ = allSetoranForBounds[allSetoranForBounds.length - 1];
