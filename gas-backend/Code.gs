@@ -1246,7 +1246,7 @@ const VERIFIED_SANTRI_ID_ALIASES_ = [
 ];
 
 function normalizeIdentityMigrationValue_(value) {
-  return String(value == null ? '' : value).trim().toLowerCase().replace(/\\s+/g, ' ');
+  return String(value == null ? '' : value).trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function identityMigrationKey_(name, kelas, halaqah) {
