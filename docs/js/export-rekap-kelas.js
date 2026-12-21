@@ -187,8 +187,31 @@
 
   // Batas lokasi mengikuti setoran pertama/terakhir, tanpa mensyaratkan
   // kategori Sabaq. Total halaman tetap hanya menghitung Sabaq.
+  // Rentang riwayat keseluruhan: dari setoran pertama sampai terakhir
+  // yang benar-benar tercatat sejak aplikasi mulai digunakan.
+  function allTimeRange(allHistory, sabaqHistory) {
+    if (!allHistory.length) return emptyAssessmentRange();
+    const first = allHistory[0];
+    const last = allHistory[allHistory.length - 1];
+    const totalLines = sabaqHistory.reduce(
+      (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
+    );
+    return {
+      first: locationOf(first),
+      last: locationOf(last),
+      totalLines,
+      totalPages: Math.ceil(totalLines / 15),
+      periodStart: dateKeyOf(first.tanggal),
+      periodEnd: dateKeyOf(last.tanggal)
+    };
+  }
+
   function assessmentRange(allHistory, sabaqHistory, examRecord) {
-    if (!examRecord || !dateKeyOf(examRecord.tanggal)) return emptyAssessmentRange();
+    // Jika nilai ujian belum ada, tetap tampilkan rentang hafalan dari
+    // seluruh riwayat; kolom nilai ujian tetap kosong/tidak tersedia.
+    if (!examRecord || !dateKeyOf(examRecord.tanggal)) {
+      return allTimeRange(allHistory, sabaqHistory);
+    }
 
     const startKey = semesterStartKey(examRecord.tanggal);
     const cutoffKey = dateKeyOf(examRecord.tanggal);
@@ -200,14 +223,16 @@
       const key = dateKeyOf(record.tanggal);
       return key && key >= startKey && key <= cutoffKey;
     });
-    const first = periodItems[0] || null;
-    const last = periodItems[periodItems.length - 1] || null;
+    if (!periodItems.length) return allTimeRange(allHistory, sabaqHistory);
+
+    const first = periodItems[0];
+    const last = periodItems[periodItems.length - 1];
     const totalLines = countedItems.reduce(
       (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
     );
     return {
-      first: first ? locationOf(first) : { juz: "", surah: "", ayat: "" },
-      last: last ? locationOf(last) : { juz: "", surah: "", ayat: "" },
+      first: locationOf(first),
+      last: locationOf(last),
       totalLines,
       totalPages: Math.ceil(totalLines / 15),
       periodStart: startKey,
@@ -215,42 +240,48 @@
     };
   }
 
-  // PTS: batas lokasi memakai semua setoran semester berjalan sampai
-  // setoran terakhir Oktober (atau tanggal UTS jika lebih awal).
+  // PTS: utamakan setoran pertama pada semester berjalan dan setoran
+  // terakhir di Oktober. Jika tidak ada setoran Oktober, gunakan setoran
+  // terakhir yang tersedia pada semester tersebut agar batas tidak kosong.
+  // Jika belum ada UTS atau tidak ada catatan pada periode, gunakan
+  // rentang seluruh riwayat aplikasi untuk mengisi lokasi hafalan.
   function ptsRange(allHistory, sabaqHistory, utsRecord) {
-    if (!utsRecord || !dateKeyOf(utsRecord.tanggal)) return emptyAssessmentRange();
+    if (!utsRecord || !dateKeyOf(utsRecord.tanggal)) {
+      return allTimeRange(allHistory, sabaqHistory);
+    }
 
     const startKey = semesterStartKey(utsRecord.tanggal);
     const semesterYear = Number(startKey.slice(0, 4));
     const octoberStartKey = semesterYear + "-10-01";
     const octoberEndKey = semesterYear + "-10-31";
-    const endKey = octoberEndKey;
 
     const periodItems = allHistory.filter((record) => {
       const key = dateKeyOf(record.tanggal);
-      return key && key >= startKey && key <= endKey;
+      return key && key >= startKey && key <= octoberEndKey;
     });
+    if (!periodItems.length) return allTimeRange(allHistory, sabaqHistory);
+
     const octoberItems = periodItems.filter((record) => {
       const key = dateKeyOf(record.tanggal);
-      return key >= octoberStartKey && key <= endKey;
+      return key >= octoberStartKey && key <= octoberEndKey;
     });
     const countedItems = sabaqHistory.filter((record) => {
       const key = dateKeyOf(record.tanggal);
-      return key && key >= startKey && key <= endKey;
+      return key && key >= startKey && key <= octoberEndKey;
     });
 
-    const first = periodItems[0] || null;
-    const last = octoberItems[octoberItems.length - 1] || null;
+    const first = periodItems[0];
+    const last = octoberItems[octoberItems.length - 1] || periodItems[periodItems.length - 1];
     const totalLines = countedItems.reduce(
       (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
     );
     return {
-      first: first ? locationOf(first) : { juz: "", surah: "", ayat: "" },
-      last: last ? locationOf(last) : { juz: "", surah: "", ayat: "" },
+      first: locationOf(first),
+      last: locationOf(last),
       totalLines,
       totalPages: Math.ceil(totalLines / 15),
       periodStart: startKey,
-      periodEnd: endKey
+      periodEnd: octoberEndKey
     };
   }
 
@@ -294,10 +325,10 @@
       const allHistory = records
         .filter((record) =>
           isSetoranRecord(record) &&
+          !!dateKeyOf(record.tanggal) &&
           recordMatchesStudent(record, student)
         )
         .sort((a, b) =>
-          dateKeyOf(a.tanggal).localeCompare(dateKeyOf(b.tanggal)) ||
           timestampOf(a.tanggal) - timestampOf(b.tanggal)
         );
       const history = allHistory.filter((record) =>
