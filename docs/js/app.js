@@ -58,21 +58,23 @@ function buildRecentExamMap(days = 14) {
     String(startDate.getMonth() + 1).padStart(2, "0"),
     String(startDate.getDate()).padStart(2, "0")
   ].join("-");
-  const latestByName = new Map();
+  const latestByStudent = new Map();
   (window.records || []).forEach(record => {
     if (String(record.tipe || "").trim() !== "ujian_semester") return;
     const examDate = dateKey(record.tanggal);
     if (!examDate || examDate < startKey || examDate > endDate) return;
-    const studentName = String(record.nama_santri || "").trim().toLowerCase();
-    if (!studentName) return;
-    const previousDate = latestByName.get(studentName);
-    if (!previousDate || examDate > previousDate) latestByName.set(studentName, examDate);
+    const key = record.santri_id
+      ? "id:" + String(record.santri_id).trim()
+      : "name:" + normalizeStudentKey(record.nama_santri);
+    if (key === "name:") return;
+    const previousDate = latestByStudent.get(key);
+    if (!previousDate || examDate > previousDate) latestByStudent.set(key, examDate);
   });
-  return { latestByName, startDate: startKey, endDate };
+  return { latestByStudent, startDate: startKey, endDate };
 }
 function getRecentExamDate(student, recentExamData) {
-  const name = String((student && student.nama) || "").trim().toLowerCase();
-  return recentExamData && recentExamData.latestByName ? (recentExamData.latestByName.get(name) || "") : "";
+  const key = studentIdentityKey(student);
+  return recentExamData && recentExamData.latestByStudent ? (recentExamData.latestByStudent.get(key) || "") : "";
 }
 function formatRecentExamDate(value) {
   if (!value) return "";
@@ -110,6 +112,37 @@ function findMasterStudentByName(name) {
   if (activeMatches.length === 1) return activeMatches[0];
   if (activeMatches.length > 1) return null;
   return matches.length === 1 ? matches[0] : null;
+}
+function findMasterStudentById(id) {
+  const key = String(id || "").trim();
+  if (!key || !Array.isArray(window.masterSantri)) return null;
+  const matches = window.masterSantri.filter(s => String(s.id || "").trim() === key);
+  return matches.length === 1 ? matches[0] : null;
+}
+function findActiveStudentForRecord(record) {
+  const id = String(record && record.santri_id || "").trim();
+  if (id) {
+    const student = findMasterStudentById(id);
+    return student && normalizeStudentKey(student.status || "Aktif") === "aktif" ? student : null;
+  }
+  return findActiveStudentByName(record && record.nama_santri);
+}
+function studentIdentityKey(student) {
+  const id = String(student && student.id || "").trim();
+  return id ? "id:" + id : "name:" + normalizeStudentKey(student && student.nama);
+}
+function recordBelongsToStudent(record, student) {
+  const recordId = String(record && record.santri_id || "").trim();
+  const studentId = String(student && student.id || "").trim();
+  if (recordId) return !!studentId && recordId === studentId;
+  return normalizeStudentKey(record && record.nama_santri) === normalizeStudentKey(student && student.nama);
+}
+function recordBelongsToStudentInCurrentHalaqah(record, student) {
+  const recordId = String(record && record.santri_id || "").trim();
+  const studentId = String(student && student.id || "").trim();
+  if (recordId && studentId) return recordId === studentId;
+  return recordBelongsToStudent(record, student) &&
+    String(record && record.halaqah || "") === String(getHalaqahName(student) || "");
 }
 function findActiveStudentByName(name) {
   const key = normalizeStudentKey(name);
@@ -392,7 +425,7 @@ function filteredStudents() {
 }
 
 // ROSTER & STATS
-function attendanceFor(student) { const h = getHalaqahName(student); const targetDate = getActiveDate(); const m = activityRecords().filter(r => dateKey(r.tanggal) === targetDate && r.nama_santri === student.nama && r.halaqah === h); if (m.some(r => r.tipe === "setoran_kehadiran")) return "Hadir"; return m.find(r => r.tipe === "kehadiran")?.kehadiran || "Alfa"; }
+function attendanceFor(student) { const targetDate = getActiveDate(); const m = activityRecords().filter(r => dateKey(r.tanggal) === targetDate && recordBelongsToStudentInCurrentHalaqah(r, student)); if (m.some(r => r.tipe === "setoran_kehadiran")) return "Hadir"; return m.find(r => r.tipe === "kehadiran")?.kehadiran || "Alfa"; }
 function renderRoster() {
   const students = filteredStudents();
   const list = byId("roster-list");
@@ -408,7 +441,7 @@ function renderRoster() {
     const node = byId("roster-row-template").content.cloneNode(true);
     node.querySelector(".row-no").textContent = i + 1;
     node.querySelector(".row-name").textContent = student.nama;
-    const hasSetoran = activityRecords().some(r => r.nama_santri === student.nama && r.tipe === "setoran_kehadiran" && dateKey(r.tanggal) === targetDate);
+    const hasSetoran = activityRecords().some(r => recordBelongsToStudent(r, student) && r.tipe === "setoran_kehadiran" && dateKey(r.tanggal) === targetDate);
     if (hasSetoran) node.querySelector(".row-setoran-badge").classList.remove("hidden");
     const recentExamDate = getRecentExamDate(student, recentExamData);
     const examBadge = node.querySelector(".row-ujian-badge");
@@ -430,7 +463,7 @@ function renderRoster() {
     list.appendChild(node);
   });
 }
-async function saveAttendance(student, input) { const isoDate = getIsoForDate(getActiveDate()); const payload = { nama_santri: student.nama, kelas: student.kelas, halaqah: getHalaqahName(student), tanggal: isoDate, tipe: "kehadiran", kehadiran: input.value, user: window.currentUser.username }; input.disabled = true; await window.dataSdk.bulkAttendance([payload]); input.disabled = false; }
+async function saveAttendance(student, input) { const isoDate = getIsoForDate(getActiveDate()); const payload = { santri_id: student.id, nama_santri: student.nama, kelas: student.kelas, halaqah: getHalaqahName(student), tanggal: isoDate, tipe: "kehadiran", kehadiran: input.value, user: window.currentUser.username }; input.disabled = true; await window.dataSdk.bulkAttendance([payload]); input.disabled = false; }
 
 window.openSetoran = function(student) {
   selectedStudent = student; byId("selected-student").textContent = student.nama; byId("selected-meta").textContent = `${getHalaqahName(student)} · Kelas ${student.kelas}`; byId("f-tanggal-setoran").value = getActiveDate(); byId("ujian-panel").classList.add("hidden"); byId("setoran-panel").classList.remove("hidden"); const sel = byId("f-tipe-setoran"); if (sel) { sel.value = "Al-Quran"; sel.dispatchEvent(new Event("change")); } byId("setoran-panel").scrollIntoView({behavior: "smooth", block: "start"}); if (typeof window.renderPanelRiwayat === 'function') window.renderPanelRiwayat(student.nama);
@@ -448,7 +481,15 @@ function populateBaris() { clearSelect(byId("f-baris"), "-- Pilih --"); for (let
 function populateIqraHalaman() { const j = byId("f-iqra").value; const sel = byId("f-halaman-iqra"); clearSelect(sel, "-- Pilih Halaman --"); if (!j) { sel.disabled = true; return; } const max = IQRA_PAGES[j] || 32; for (let p = 1; p <= max; p++) option(sel, String(p), `Halaman ${p}`); sel.disabled = false; }
 function setupTipeSetoranToggle() { const sel = byId("f-tipe-setoran"); if (!sel) return; sel.addEventListener("change", () => { const isIqra = sel.value === "Iqra"; byId("kat-quran-wrapper").classList.toggle("hidden", isIqra); byId("juz-wrapper").classList.toggle("hidden", isIqra); byId("quran-location-fields").classList.toggle("hidden", isIqra); byId("f-juz").required = !isIqra; byId("f-surah").required = !isIqra; byId("f-ayat").required = !isIqra; byId("iqra-wrapper").classList.toggle("hidden", !isIqra); byId("iqra-location-fields").classList.toggle("hidden", !isIqra); byId("f-iqra").required = isIqra; byId("f-halaman-iqra").required = isIqra; if (isIqra) populateIqraHalaman(); }); if (byId("f-iqra")) byId("f-iqra").addEventListener("change", populateIqraHalaman); }
 
-const isDuplicate = row => activityRecords().some(r => r.tipe === row.tipe && r.nama_santri === row.nama_santri && r.halaqah === row.halaqah && r.kelas === row.kelas && dateKey(r.tanggal) === dateKey(row.tanggal) && r.juz === row.juz && r.surah === row.surah && r.ayat === row.ayat && r.kehadiran === row.kehadiran && r.jumlah_baris === row.jumlah_baris);
+const isDuplicate = row => activityRecords().some(r => {
+  const sameStudent = row.santri_id && r.santri_id
+    ? String(row.santri_id) === String(r.santri_id)
+    : normalizeStudentKey(r.nama_santri) === normalizeStudentKey(row.nama_santri) &&
+      r.halaqah === row.halaqah && r.kelas === row.kelas;
+  return sameStudent && r.tipe === row.tipe && dateKey(r.tanggal) === dateKey(row.tanggal) &&
+    r.juz === row.juz && r.surah === row.surah && r.ayat === row.ayat &&
+    r.kehadiran === row.kehadiran && r.jumlah_baris === row.jumlah_baris;
+});
 
 async function renderCharts(hadir, sakit, izin, alfa, lancar, perbaikan, diulang, dataUjian) {
   await ensureChartLoaded(); if (typeof Chart === 'undefined') return;
@@ -472,10 +513,9 @@ async function renderCharts(hadir, sakit, izin, alfa, lancar, perbaikan, diulang
 function renderStats() {
   const students = filteredStudents(); const targetDate = getActiveDate();
   let hadir = 0, sakit = 0, izin = 0, alfa = 0, lancar = 0, perbaikan = 0, diulang = 0, totalBaris = 0;
-  const keys = new Set(students.map(s => `${s.nama}|${getHalaqahName(s)}`));
-  const currentActivity = activityRecords().filter(r => dateKey(r.tanggal) === targetDate && keys.has(`${r.nama_santri}|${r.halaqah}`));
+  const currentActivity = activityRecords().filter(r => dateKey(r.tanggal) === targetDate);
   students.forEach(s => {
-    const sActs = currentActivity.filter(r => r.nama_santri === s.nama); const setoranList = sActs.filter(r => r.tipe === "setoran_kehadiran"); const kehadiranList = sActs.filter(r => r.tipe === "kehadiran"); let finalStatus = "Alfa";
+    const sActs = currentActivity.filter(r => recordBelongsToStudentInCurrentHalaqah(r, s)); const setoranList = sActs.filter(r => r.tipe === "setoran_kehadiran"); const kehadiranList = sActs.filter(r => r.tipe === "kehadiran"); let finalStatus = "Alfa";
     if (setoranList.length > 0) { finalStatus = "Hadir"; setoranList.forEach(r => { if (r.status === "Lancar") lancar++; else if (r.status === "Perlu Perbaikan") perbaikan++; else if (r.status === "Diulang") diulang++; if (parseCat(r.evaluasi) === "Sabaq") totalBaris += (Number(r.jumlah_baris) || 0); }); } else if (kehadiranList.length > 0) { finalStatus = kehadiranList[kehadiranList.length - 1].kehadiran; }
     if (finalStatus === "Hadir") hadir++; else if (finalStatus === "Sakit") sakit++; else if (finalStatus === "Izin") izin++; else alfa++;
   });
@@ -509,21 +549,21 @@ function renderProgressionChart() {
 
 function renderLeaderboard() {
   const jenjangFilter = byId("leaderboard-jenjang").value; const h = byId("leaderboard-halaqah").value, k = byId("leaderboard-kelas").value; const start = byId("leaderboard-start").value, end = byId("leaderboard-end").value; const list = byId("leaderboard-list"); list.innerHTML = ""; currentLeaderboardData = []; const activeStudentNames = new Set(studentList().map(s => normalizeStudentKey(s.nama)));
-  const mutatedStudents = new Set((window.records || []).filter(r => r.tipe === "mutasi_tahfidz").map(r => r.nama_santri));
+  const mutatedStudents = new Set((window.records || []).filter(r => r.tipe === "mutasi_tahfidz").map(r => r.santri_id ? "id:" + r.santri_id : "name:" + normalizeStudentKey(r.nama_santri)));
   if (activeLeaderboardTab === "kandidat") {
     byId("add-kandidat-btn").classList.remove("hidden"); byId("filter-start-wrap").classList.add("hidden"); byId("filter-end-wrap").classList.add("hidden"); byId("filter-jenjang-wrap").classList.add("hidden");
     const kDatas = (window.records || []).filter(r => r.tipe === "kandidat_tes" && (!h || r.halaqah === h) && (!k || r.kelas === k)).sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)); byId("leaderboard-empty").classList.toggle("hidden", kDatas.length > 0);
     kDatas.forEach(item => { const node = byId("kandidat-item-template").content.cloneNode(true); node.querySelector(".kandidat-name").textContent = item.nama_santri; node.querySelector(".kandidat-meta").textContent = `${item.halaqah} · Kelas ${item.kelas}`; node.querySelector(".kandidat-note").textContent = item.evaluasi || ""; node.querySelector(".delete-kandidat").addEventListener("click", e => deleteActivity(item, e.currentTarget)); list.appendChild(node); });
   } else {
     byId("add-kandidat-btn").classList.add("hidden"); byId("filter-start-wrap").classList.remove("hidden"); byId("filter-end-wrap").classList.remove("hidden"); byId("filter-jenjang-wrap").classList.remove("hidden");
-    if (activeLeaderboardTab === "quran") { const map = new Map(); activityRecords().filter(r => activeStudentNames.has(normalizeStudentKey(r.nama_santri)) && r.tipe === "setoran_kehadiran" && parseCat(r.evaluasi) === "Sabaq" && r.surah && !r.juz?.startsWith("Iqra") && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end)).forEach(r => { const student = findActiveStudentByName(r.nama_santri); if (!student) return; const curH = getHalaqahName(student); const curK = student.kelas; if (h && curH !== h) return; if (k && curK !== k) return; if (jenjangFilter && getJenjang(curK) !== jenjangFilter) return; const key = r.nama_santri; const c = map.get(key) || {nama: r.nama_santri, halaqah: curH, kelas: curK, baris: 0, setoran: 0}; c.baris += Number(r.jumlah_baris) || 0; c.setoran += 1; map.set(key, c); }); const ranking = [...map.values()].sort((a, b) => b.baris - a.baris || b.setoran - a.setoran).slice(0, 12); byId("leaderboard-empty").classList.toggle("hidden", ranking.length > 0); ranking.forEach((item, i) => { const node = byId("leaderboard-item-template").content.cloneNode(true); const rank = node.querySelector(".rank-number"); rank.textContent = i + 1; rank.style.cssText = i === 0 ? "background:#f7df91;color:#785211" : i === 1 ? "background:#e7e7e7;color:#555" : i === 2 ? "background:#f0d4b9;color:#83451b" : "background:#e7f0ea;color:#1f6f54"; node.querySelector(".leader-name").textContent = item.nama; node.querySelector(".leader-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; node.querySelector(".leader-lines").textContent = item.baris; node.querySelector(".leader-sub").textContent = "baris"; list.appendChild(node); currentLeaderboardData.push({...item, rank: i + 1, type: 'quran'}); });
-    } else if (activeLeaderboardTab === "iqra") { const map = new Map(); activityRecords().filter(r => activeStudentNames.has(normalizeStudentKey(r.nama_santri)) && !mutatedStudents.has(r.nama_santri) && r.tipe === "setoran_kehadiran" && r.juz && r.juz.startsWith("Iqra") && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end)).forEach(r => { const student = findActiveStudentByName(r.nama_santri); if (!student) return; const curH = getHalaqahName(student); const curK = student.kelas; if (h && curH !== h) return; if (k && curK !== k) return; if (jenjangFilter && getJenjang(curK) !== jenjangFilter) return; const key = r.nama_santri; const jn = parseInt(r.juz.replace("Iqra Jilid ", "")) || 1; const hn = parseInt(r.surah) || 1; const c = map.get(key) || {nama: r.nama_santri, halaqah: curH, kelas: curK, maxJilid: 0, maxHalaman: 0}; if (jn > c.maxJilid) { c.maxJilid = jn; c.maxHalaman = hn; } else if (jn === c.maxJilid && hn > c.maxHalaman) { c.maxHalaman = hn; } map.set(key, c); }); const ranking = [...map.values()].sort((a, b) => b.maxJilid - a.maxJilid || b.maxHalaman - a.maxHalaman).slice(0, 12); byId("leaderboard-empty").classList.toggle("hidden", ranking.length > 0); ranking.forEach((item, i) => { const node = byId("leaderboard-item-template").content.cloneNode(true); const rank = node.querySelector(".rank-number"); rank.textContent = i + 1; rank.style.cssText = i === 0 ? "background:#f7df91;color:#785211" : i === 1 ? "background:#e7e7e7;color:#555" : i === 2 ? "background:#f0d4b9;color:#83451b" : "background:#e7f0ea;color:#1f6f54"; node.querySelector(".leader-name").textContent = item.nama; node.querySelector(".leader-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; node.querySelector(".leader-lines").textContent = `Jld ${item.maxJilid}`; node.querySelector(".leader-sub").textContent = `Hal ${item.maxHalaman}`; list.appendChild(node); currentLeaderboardData.push({...item, rank: i + 1, type: 'iqra'}); });
-    } else if (activeLeaderboardTab === "ujian") { const map = new Map(); (window.records || []).filter(r => activeStudentNames.has(normalizeStudentKey(r.nama_santri)) && r.tipe === "ujian_semester" && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end)).forEach(r => { const student = findActiveStudentByName(r.nama_santri); if (!student) return; const curH = getHalaqahName(student); const curK = student.kelas; if (h && curH !== h) return; if (k && curK !== k) return; if (jenjangFilter && getJenjang(curK) !== jenjangFilter) return; const key = r.nama_santri; const score = parseInt(r.ayat) || 0; const c = map.get(key) || {nama: r.nama_santri, halaqah: curH, kelas: curK, maxScore: 0, predicate: "", tipeUjian: ""}; if (score > c.maxScore) { c.maxScore = score; c.predicate = r.status; c.tipeUjian = r.surah; } map.set(key, c); }); const ranking = [...map.values()].sort((a, b) => b.maxScore - a.maxScore).slice(0, 12); byId("leaderboard-empty").classList.toggle("hidden", ranking.length > 0); ranking.forEach((item, i) => { const node = byId("leaderboard-item-template").content.cloneNode(true); const rank = node.querySelector(".rank-number"); rank.textContent = i + 1; rank.style.cssText = i === 0 ? "background:#f7df91;color:#785211" : i === 1 ? "background:#e7e7e7;color:#555" : i === 2 ? "background:#f0d4b9;color:#83451b" : "background:#e7f0ea;color:#1f6f54"; node.querySelector(".leader-name").textContent = item.nama; node.querySelector(".leader-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; node.querySelector(".leader-lines").textContent = item.maxScore; node.querySelector(".leader-sub").textContent = `${item.predicate} · ${item.tipeUjian}`; list.appendChild(node); currentLeaderboardData.push({...item, rank: i + 1, type: 'ujian'}); });
+    if (activeLeaderboardTab === "quran") { const map = new Map(); activityRecords().filter(r => !!findActiveStudentForRecord(r) && r.tipe === "setoran_kehadiran" && parseCat(r.evaluasi) === "Sabaq" && r.surah && !r.juz?.startsWith("Iqra") && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end)).forEach(r => { const student = findActiveStudentForRecord(r); if (!student) return; const curH = getHalaqahName(student); const curK = student.kelas; if (h && curH !== h) return; if (k && curK !== k) return; if (jenjangFilter && getJenjang(curK) !== jenjangFilter) return; const key = studentIdentityKey(student); const c = map.get(key) || {nama: student.nama, halaqah: curH, kelas: curK, baris: 0, setoran: 0}; c.baris += Number(r.jumlah_baris) || 0; c.setoran += 1; map.set(key, c); }); const ranking = [...map.values()].sort((a, b) => b.baris - a.baris || b.setoran - a.setoran).slice(0, 12); byId("leaderboard-empty").classList.toggle("hidden", ranking.length > 0); ranking.forEach((item, i) => { const node = byId("leaderboard-item-template").content.cloneNode(true); const rank = node.querySelector(".rank-number"); rank.textContent = i + 1; rank.style.cssText = i === 0 ? "background:#f7df91;color:#785211" : i === 1 ? "background:#e7e7e7;color:#555" : i === 2 ? "background:#f0d4b9;color:#83451b" : "background:#e7f0ea;color:#1f6f54"; node.querySelector(".leader-name").textContent = item.nama; node.querySelector(".leader-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; node.querySelector(".leader-lines").textContent = item.baris; node.querySelector(".leader-sub").textContent = "baris"; list.appendChild(node); currentLeaderboardData.push({...item, rank: i + 1, type: 'quran'}); });
+    } else if (activeLeaderboardTab === "iqra") { const map = new Map(); activityRecords().filter(r => !!findActiveStudentForRecord(r) && !mutatedStudents.has(r.santri_id ? "id:" + r.santri_id : "name:" + normalizeStudentKey(r.nama_santri)) && r.tipe === "setoran_kehadiran" && r.juz && r.juz.startsWith("Iqra") && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end)).forEach(r => { const student = findActiveStudentForRecord(r); if (!student) return; const curH = getHalaqahName(student); const curK = student.kelas; if (h && curH !== h) return; if (k && curK !== k) return; if (jenjangFilter && getJenjang(curK) !== jenjangFilter) return; const key = studentIdentityKey(student); const jn = parseInt(r.juz.replace("Iqra Jilid ", "")) || 1; const hn = parseInt(r.surah) || 1; const c = map.get(key) || {nama: student.nama, halaqah: curH, kelas: curK, maxJilid: 0, maxHalaman: 0}; if (jn > c.maxJilid) { c.maxJilid = jn; c.maxHalaman = hn; } else if (jn === c.maxJilid && hn > c.maxHalaman) { c.maxHalaman = hn; } map.set(key, c); }); const ranking = [...map.values()].sort((a, b) => b.maxJilid - a.maxJilid || b.maxHalaman - a.maxHalaman).slice(0, 12); byId("leaderboard-empty").classList.toggle("hidden", ranking.length > 0); ranking.forEach((item, i) => { const node = byId("leaderboard-item-template").content.cloneNode(true); const rank = node.querySelector(".rank-number"); rank.textContent = i + 1; rank.style.cssText = i === 0 ? "background:#f7df91;color:#785211" : i === 1 ? "background:#e7e7e7;color:#555" : i === 2 ? "background:#f0d4b9;color:#83451b" : "background:#e7f0ea;color:#1f6f54"; node.querySelector(".leader-name").textContent = item.nama; node.querySelector(".leader-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; node.querySelector(".leader-lines").textContent = `Jld ${item.maxJilid}`; node.querySelector(".leader-sub").textContent = `Hal ${item.maxHalaman}`; list.appendChild(node); currentLeaderboardData.push({...item, rank: i + 1, type: 'iqra'}); });
+    } else if (activeLeaderboardTab === "ujian") { const map = new Map(); (window.records || []).filter(r => !!findActiveStudentForRecord(r) && r.tipe === "ujian_semester" && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end)).forEach(r => { const student = findActiveStudentForRecord(r); if (!student) return; const curH = getHalaqahName(student); const curK = student.kelas; if (h && curH !== h) return; if (k && curK !== k) return; if (jenjangFilter && getJenjang(curK) !== jenjangFilter) return; const key = studentIdentityKey(student); const score = parseInt(r.ayat) || 0; const c = map.get(key) || {nama: student.nama, halaqah: curH, kelas: curK, maxScore: 0, predicate: "", tipeUjian: ""}; if (score > c.maxScore) { c.maxScore = score; c.predicate = r.status; c.tipeUjian = r.surah; } map.set(key, c); }); const ranking = [...map.values()].sort((a, b) => b.maxScore - a.maxScore).slice(0, 12); byId("leaderboard-empty").classList.toggle("hidden", ranking.length > 0); ranking.forEach((item, i) => { const node = byId("leaderboard-item-template").content.cloneNode(true); const rank = node.querySelector(".rank-number"); rank.textContent = i + 1; rank.style.cssText = i === 0 ? "background:#f7df91;color:#785211" : i === 1 ? "background:#e7e7e7;color:#555" : i === 2 ? "background:#f0d4b9;color:#83451b" : "background:#e7f0ea;color:#1f6f54"; node.querySelector(".leader-name").textContent = item.nama; node.querySelector(".leader-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; node.querySelector(".leader-lines").textContent = item.maxScore; node.querySelector(".leader-sub").textContent = `${item.predicate} · ${item.tipeUjian}`; list.appendChild(node); currentLeaderboardData.push({...item, rank: i + 1, type: 'ujian'}); });
     } else if (activeLeaderboardTab === "wanted") {
       const targetDateStr = getActiveDate(); const targetDateObj = new Date(targetDateStr + "T12:00:00"); let earliestRecordDate = new Date(); if ((window.records || []).length > 0) { const times = (window.records || []).map(r => new Date(dateKey(r.tanggal) + "T12:00:00").getTime()).filter(t => !isNaN(t)); if (times.length > 0) earliestRecordDate = new Date(Math.min(...times)); } const map = new Map();
-      activityRecords().filter(r => activeStudentNames.has(normalizeStudentKey(r.nama_santri)) && r.tipe === "setoran_kehadiran").forEach(r => { const rDateStr = dateKey(r.tanggal); if (rDateStr <= targetDateStr) { const curr = map.get(r.nama_santri); if (!curr || rDateStr > curr.lastDateStr) map.set(r.nama_santri, {lastDateStr: rDateStr, halaqah: r.halaqah, kelas: r.kelas}); } });
+      activityRecords().filter(r => !!findActiveStudentForRecord(r) && r.tipe === "setoran_kehadiran").forEach(r => { const rDateStr = dateKey(r.tanggal); const student = findActiveStudentForRecord(r); const key = studentIdentityKey(student); if (rDateStr <= targetDateStr) { const curr = map.get(key); if (!curr || rDateStr > curr.lastDateStr) map.set(key, {lastDateStr: rDateStr, halaqah: r.halaqah, kelas: r.kelas}); } });
       const students = studentList().filter(s => { const hName = getHalaqahName(s); if (EXCLUDED_TAHSIN_HALAQAH.includes(hName)) return false; return (!h || hName === h) && (!k || s.kelas === k) && (!jenjangFilter || getJenjang(s.kelas) === jenjangFilter); }); let wantedList = [];
-      students.forEach(s => { const record = map.get(s.nama); let diffDays = 0; if (record) { const lastD = new Date(record.lastDateStr + "T12:00:00"); diffDays = Math.floor((targetDateObj - lastD) / (1000 * 60 * 60 * 24)); } else { diffDays = Math.floor((targetDateObj - earliestRecordDate) / (1000 * 60 * 60 * 24)); if (diffDays < 0) diffDays = 0; } if (diffDays >= 5) wantedList.push({nama: s.nama, halaqah: getHalaqahName(s), kelas: s.kelas, daysMissed: diffDays}); });
+      students.forEach(s => { const record = map.get(studentIdentityKey(s)); let diffDays = 0; if (record) { const lastD = new Date(record.lastDateStr + "T12:00:00"); diffDays = Math.floor((targetDateObj - lastD) / (1000 * 60 * 60 * 24)); } else { diffDays = Math.floor((targetDateObj - earliestRecordDate) / (1000 * 60 * 60 * 24)); if (diffDays < 0) diffDays = 0; } if (diffDays >= 5) wantedList.push({nama: s.nama, halaqah: getHalaqahName(s), kelas: s.kelas, daysMissed: diffDays}); });
       wantedList.sort((a, b) => b.daysMissed - a.daysMissed); byId("leaderboard-empty").classList.toggle("hidden", wantedList.length > 0);
       wantedList.slice(0, 16).forEach(item => { const node = byId("leaderboard-wanted-template").content.cloneNode(true); node.querySelector(".wanted-name").textContent = item.nama; node.querySelector(".wanted-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; const s = students.find(x => x.nama === item.nama); if (s && s.foto && s.foto.length > 100) { const img = node.querySelector(".wanted-photo"); img.src = s.foto; img.classList.remove("hidden"); node.querySelector(".wanted-placeholder").classList.add("hidden"); } node.querySelector(".wanted-days").textContent = `${item.daysMissed} HARI`; list.appendChild(node); currentLeaderboardData.push({...item, rank: "-", type: 'wanted'}); });
     }
@@ -571,7 +611,7 @@ function renderHistory() {
 function renderMutasi() {
   const list = byId("mutasi-list"); list.innerHTML = ""; 
   const activeStudentNames = new Set(studentList().map(s => s.nama)); 
-  const mutasiData = (window.records || []).filter(r => r.tipe === "mutasi_tahfidz" && activeStudentNames.has(normalizeStudentKey(r.nama_santri))).sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)); 
+  const mutasiData = (window.records || []).filter(r => r.tipe === "mutasi_tahfidz" && !!findActiveStudentForRecord(r)).sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)); 
   byId("mutasi-empty").classList.toggle("hidden", mutasiData.length > 0); 
 
   mutasiData.forEach(m => { 
@@ -692,7 +732,7 @@ function renderRekapUjianGlobal() {
   );
 
   const filtered = allUjian.map(record => {
-    const student = findMasterStudentByName(record.nama_santri);
+    const student = findActiveStudentForRecord(record) || findMasterStudentByName(record.nama_santri);
     return {
       record,
       student,
@@ -1093,8 +1133,8 @@ if (byId("import-form")) byId("import-form").addEventListener("submit", async e 
     reader.readAsText(file);
 });
 
-if (byId("btn-hadir-semua")) byId("btn-hadir-semua").addEventListener("click", async function() { const students = filteredStudents(); if (students.length === 0) return alert("Tidak ada santri."); if (!confirm("Tandai HADIR semua santri di daftar ini?")) return; const btn = this; const orig = btn.innerHTML; btn.innerHTML = `<i data-lucide="loader-2" class="animate-spin" style="width:16px;height:16px"></i> Proses...`; btn.disabled = true; const isoDate = getIsoForDate(getActiveDate()); const payloads = students.map(s => ({ nama_santri: s.nama, kelas: s.kelas, halaqah: getHalaqahName(s), tanggal: isoDate, tipe: "kehadiran", kehadiran: "Hadir", user: window.currentUser.username })); const result = await window.dataSdk.bulkAttendance(payloads); btn.innerHTML = orig; btn.disabled = false; if (window.lucide) lucide.createIcons(); showToast(result.message || "Selesai", !result.isOk); });
-if (byId("btn-alfa-semua")) byId("btn-alfa-semua").addEventListener("click", async function() { const students = filteredStudents(); if (students.length === 0) return alert("Tidak ada santri."); if (!confirm("Tandai ALFA semua santri di daftar ini?")) return; const btn = this; const orig = btn.innerHTML; btn.innerHTML = `<i data-lucide="loader-2" class="animate-spin" style="width:16px;height:16px"></i> Proses...`; btn.disabled = true; const isoDate = getIsoForDate(getActiveDate()); const payloads = students.map(s => ({ nama_santri: s.nama, kelas: s.kelas, halaqah: getHalaqahName(s), tanggal: isoDate, tipe: "kehadiran", kehadiran: "Alfa", user: window.currentUser.username })); const result = await window.dataSdk.bulkAttendance(payloads); btn.innerHTML = orig; btn.disabled = false; if (window.lucide) lucide.createIcons(); showToast(result.message || "Selesai", !result.isOk); });
+if (byId("btn-hadir-semua")) byId("btn-hadir-semua").addEventListener("click", async function() { const students = filteredStudents(); if (students.length === 0) return alert("Tidak ada santri."); if (!confirm("Tandai HADIR semua santri di daftar ini?")) return; const btn = this; const orig = btn.innerHTML; btn.innerHTML = `<i data-lucide="loader-2" class="animate-spin" style="width:16px;height:16px"></i> Proses...`; btn.disabled = true; const isoDate = getIsoForDate(getActiveDate()); const payloads = students.map(s => ({ santri_id: s.id, nama_santri: s.nama, kelas: s.kelas, halaqah: getHalaqahName(s), tanggal: isoDate, tipe: "kehadiran", kehadiran: "Hadir", user: window.currentUser.username })); const result = await window.dataSdk.bulkAttendance(payloads); btn.innerHTML = orig; btn.disabled = false; if (window.lucide) lucide.createIcons(); showToast(result.message || "Selesai", !result.isOk); });
+if (byId("btn-alfa-semua")) byId("btn-alfa-semua").addEventListener("click", async function() { const students = filteredStudents(); if (students.length === 0) return alert("Tidak ada santri."); if (!confirm("Tandai ALFA semua santri di daftar ini?")) return; const btn = this; const orig = btn.innerHTML; btn.innerHTML = `<i data-lucide="loader-2" class="animate-spin" style="width:16px;height:16px"></i> Proses...`; btn.disabled = true; const isoDate = getIsoForDate(getActiveDate()); const payloads = students.map(s => ({ santri_id: s.id, nama_santri: s.nama, kelas: s.kelas, halaqah: getHalaqahName(s), tanggal: isoDate, tipe: "kehadiran", kehadiran: "Alfa", user: window.currentUser.username })); const result = await window.dataSdk.bulkAttendance(payloads); btn.innerHTML = orig; btn.disabled = false; if (window.lucide) lucide.createIcons(); showToast(result.message || "Selesai", !result.isOk); });
 if (byId("add-student-btn")) byId("add-student-btn").addEventListener("click", () => openProfileModal("student"));
 if (byId("add-student-btn-mobile")) byId("add-student-btn-mobile").addEventListener("click", () => openProfileModal("student"));
 if (byId("add-teacher-btn")) byId("add-teacher-btn").addEventListener("click", () => openProfileModal("teacher"));
@@ -1108,7 +1148,7 @@ if (byId("admin-filter-kelas")) byId("admin-filter-kelas").addEventListener("cha
 if (byId("setoran-form")) byId("setoran-form").addEventListener("submit", async e => {
   e.preventDefault(); const error = byId("setoran-error"); error.classList.add("hidden"); const tipe = byId("f-tipe-setoran").value; const isIqra = tipe === "Iqra"; const katQuran = byId("f-kategori-quran").value; const baris = byId("f-baris").value === "custom" ? Number(byId("f-baris-custom").value) : Number(byId("f-baris").value); let juzVal, surahVal, ayatVal;
   if (isIqra) { juzVal = byId("f-iqra").value; surahVal = byId("f-halaman-iqra").value; ayatVal = "1"; if (!juzVal || !surahVal || !baris || baris < 1) { error.textContent = "Lengkapi Jilid, Halaman, dan baris."; error.classList.remove("hidden"); return; } } else { juzVal = byId("f-juz").value; surahVal = byId("f-surah").value; ayatVal = byId("f-ayat").value; if (!selectedStudent || !baris || baris < 1 || !ayatVal) { error.textContent = "Lengkapi pilihan ayat dan baris."; error.classList.remove("hidden"); return; } }
-  const rawEv = byId("f-evaluasi").value.trim(); const fixCat = isIqra ? "Sabaq" : katQuran; const finalEv = `[${fixCat}] ${rawEv}`; const isoDate = getIsoForDate(byId("f-tanggal-setoran").value); const row = { nama_santri: selectedStudent.nama, kelas: selectedStudent.kelas, halaqah: getHalaqahName(selectedStudent), tanggal: isoDate, juz: juzVal, surah: surahVal, ayat: ayatVal, jumlah_baris: baris, status: byId("f-status").value, evaluasi: finalEv, tipe: "setoran_kehadiran", kehadiran: "Hadir", user: window.currentUser.username };
+  const rawEv = byId("f-evaluasi").value.trim(); const fixCat = isIqra ? "Sabaq" : katQuran; const finalEv = `[${fixCat}] ${rawEv}`; const isoDate = getIsoForDate(byId("f-tanggal-setoran").value); const row = { santri_id: selectedStudent.id, nama_santri: selectedStudent.nama, kelas: selectedStudent.kelas, halaqah: getHalaqahName(selectedStudent), tanggal: isoDate, juz: juzVal, surah: surahVal, ayat: ayatVal, jumlah_baris: baris, status: byId("f-status").value, evaluasi: finalEv, tipe: "setoran_kehadiran", kehadiran: "Hadir", user: window.currentUser.username };
   if (isDuplicate(row)) { error.textContent = "Setoran persis sama sudah tercatat di tanggal ini."; error.classList.remove("hidden"); return; }
   const btn = byId("submit-btn"); btn.disabled = true; const result = await window.dataSdk.create(row); btn.disabled = false;
   if (result.isOk) { e.target.reset(); populateJuz(); populateBaris(); byId("setoran-panel").classList.add("hidden"); showToast("Setoran tersimpan", false, result.id); } else { error.textContent = "Gagal menyimpan."; error.classList.remove("hidden"); }
@@ -1116,7 +1156,7 @@ if (byId("setoran-form")) byId("setoran-form").addEventListener("submit", async 
 
 if (byId("ujian-form")) byId("ujian-form").addEventListener("submit", async e => {
   e.preventDefault(); const error = byId("ujian-error"); error.classList.add("hidden"); const tipeUjian = byId("u-tipe").value; const nK = Number(byId("u-kelancaran").value) || 0; const nT = Number(byId("u-tajwid").value) || 0; const nF = Number(byId("u-fashahah").value) || 0; const catatan = byId("u-catatan").value.trim(); const avg = Math.round((nK + nT + nF) / 3); const predikat = getPredikatUjian(avg); const isoDate = getIsoForDate(byId("u-tanggal").value);
-  const row = { nama_santri: selectedStudent.nama, kelas: selectedStudent.kelas, halaqah: getHalaqahName(selectedStudent), tanggal: isoDate, juz: String(nK), surah: tipeUjian, ayat: String(avg), jumlah_baris: nT, status: predikat, evaluasi: catatan + ` | Fashahah: ${nF}`, tipe: "ujian_semester", kehadiran: "Hadir", user: window.currentUser.username };
+  const row = { santri_id: selectedStudent.id, nama_santri: selectedStudent.nama, kelas: selectedStudent.kelas, halaqah: getHalaqahName(selectedStudent), tanggal: isoDate, juz: String(nK), surah: tipeUjian, ayat: String(avg), jumlah_baris: nT, status: predikat, evaluasi: catatan + ` | Fashahah: ${nF}`, tipe: "ujian_semester", kehadiran: "Hadir", user: window.currentUser.username };
   const btn = byId("submit-ujian-btn"); btn.disabled = true; const result = await window.dataSdk.create(row); btn.disabled = false;
   if (result.isOk) { e.target.reset(); byId("ujian-panel").classList.add("hidden"); showToast("Nilai ujian tersimpan", false, result.id); } else { error.textContent = "Gagal menyimpan."; error.classList.remove("hidden"); }
 });
@@ -1179,7 +1219,7 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
     alert("Guru hanya dapat melihat rapor santri pada halaqah penugasannya.");
     return;
   }
-  const all = (window.records || []).filter(r => r.nama_santri === nama && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end));
+  const all = (window.records || []).filter(r => recordBelongsToStudent(r, student) && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end));
 
   const hadir = all.filter(r => (r.kehadiran === "Hadir" || r.tipe === "setoran_kehadiran") && r.tipe !== "ujian_semester").length; 
   const sakit = all.filter(r => r.kehadiran === "Sakit").length; 
@@ -1401,7 +1441,7 @@ if (byId("print-rapor-massal-btn")) {
     };
     const noExamMatch = students.filter(student =>
       !(window.records || []).some(record =>
-        record.nama_santri === student.nama &&
+        recordBelongsToStudent(record, student) &&
         record.tipe === "ujian_semester" &&
         withinPeriod(record)
       )
