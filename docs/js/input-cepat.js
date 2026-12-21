@@ -12,8 +12,8 @@ function renderInputCepat() {
     const key = s.nama.toLowerCase();
     if (searchQuery && !key.includes(searchQuery)) return false;
     
-    const hasSetoran = window.records.some(r => r.nama_santri === s.nama && r.tipe === "setoran_kehadiran" && dateKey(r.tanggal) === targetDate);
-    const hasAbsen = window.records.find(r => r.nama_santri === s.nama && r.tipe === "kehadiran" && dateKey(r.tanggal) === targetDate);
+    const hasSetoran = window.records.some(r => recordBelongsToStudent(r, s) && r.tipe === "setoran_kehadiran" && dateKey(r.tanggal) === targetDate);
+    const hasAbsen = window.records.find(r => recordBelongsToStudentInCurrentHalaqah(r, s) && r.tipe === "kehadiran" && dateKey(r.tanggal) === targetDate);
     const isExcused = hasAbsen && ['Alfa', 'Izin', 'Sakit'].includes(hasAbsen.kehadiran);
 
     if (filterMode === 'belum') return !hasSetoran && !isExcused;
@@ -38,8 +38,8 @@ function renderInputCepat() {
   }
 
   displayStudents.forEach((s, index) => {
-    const hasSetoran = window.records.some(r => r.nama_santri === s.nama && r.tipe === "setoran_kehadiran" && dateKey(r.tanggal) === targetDate);
-    const lastSetoran = window.records.filter(r => r.nama_santri === s.nama && r.tipe === "setoran_kehadiran").sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal))[0];
+    const hasSetoran = window.records.some(r => recordBelongsToStudent(r, s) && r.tipe === "setoran_kehadiran" && dateKey(r.tanggal) === targetDate);
+    const lastSetoran = window.records.filter(r => recordBelongsToStudent(r, s) && r.tipe === "setoran_kehadiran").sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal))[0];
     const recentExamDate = getRecentExamDate(s, recentExamData);
     const examBadgeText = recentExamDate ? "✓ Sudah Ujian · " + formatRecentExamDate(recentExamDate) : "Belum Ujian · 14 hari";
     const examBadgeClass = recentExamDate
@@ -197,7 +197,7 @@ function renderInputCepat() {
       btn.innerHTML = 'Menyimpan...'; btn.disabled = true;
 
       const payload = {
-        nama_santri: s.nama, kelas: s.kelas, halaqah: s.halaqah,
+        santri_id: s.id, nama_santri: s.nama, kelas: s.kelas, halaqah: s.halaqah,
         tanggal: getIsoForDate(targetDate),
         juz: juz, surah: surah, ayat: tipe === 'Iqra' ? "1" : ayat,
         jumlah_baris: baris, status: status,
