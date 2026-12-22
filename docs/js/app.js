@@ -1,7 +1,11 @@
 // === LAZY LOADER ===
 function loadScript(src) { return new Promise((resolve, reject) => { if (document.querySelector(`script[src="${src}"]`)) return resolve(); const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = reject; document.head.appendChild(s); }); }
 async function ensureChartLoaded() { if (typeof Chart === 'undefined') await loadScript('https://cdn.jsdelivr.net/npm/chart.js'); }
-async function ensureCalendarLoaded() { if (typeof FullCalendar === 'undefined') { await loadScript('https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js'); await loadScript('https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js'); } }
+async function ensureCalendarLoaded() {
+  if (typeof FullCalendar === 'undefined') {
+    await loadScript('https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js');
+  }
+}
 
 let selectedStudent = null;
 let modalState = null;
