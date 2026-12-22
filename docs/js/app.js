@@ -88,7 +88,16 @@ function formatRecentExamDate(value) {
 const getJenjang = (kelasStr) => { if (!kelasStr) return ""; const k = parseInt(kelasStr); if (k >= 7 && k <= 9) return "SMP"; if (k >= 10 && k <= 12) return "SMA"; return ""; };
 const getPredikatUjian = (nilai) => { if (nilai >= 91) return "Mumtaaz"; if (nilai >= 81) return "Jayyid Jiddan"; if (nilai >= 71) return "Jayyid"; if (nilai >= 61) return "Maqbuul"; return "Roosib"; };
 const isProfile = r => ["profil_santri","profil_guru","hapus_santri","hapus_guru","snapshot","mutasi_tahfidz","ujian_semester","kandidat_tes","agenda_tahfidz"].includes(r.tipe);
-const activityRecords = () => window.records ? window.records.filter(r => !isProfile(r)) : [];
+let activityRecordsCache_ = { source: null, length: -1, value: null };
+const activityRecords = () => {
+  const source = window.records || [];
+  if (activityRecordsCache_.source === source &&
+      activityRecordsCache_.length === source.length &&
+      activityRecordsCache_.value) return activityRecordsCache_.value;
+  const value = source.filter(r => !isProfile(r));
+  activityRecordsCache_ = { source, length: source.length, value };
+  return value;
+};
 
 const parseCat = ev => {
     if (!ev) return "Sabaq";
@@ -105,12 +114,36 @@ function normalizeStudentKey(value) {
   return String(value || "").normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g, "")
     .replace(/\s+/g, " ").trim().toLocaleLowerCase("id");
 }
+let masterStudentIndexCache_ = { source: null, byId: null, byName: null };
+function getMasterStudentIndexes_() {
+  const source = Array.isArray(window.masterSantri) ? window.masterSantri : [];
+  if (masterStudentIndexCache_.source === source &&
+      masterStudentIndexCache_.byId && masterStudentIndexCache_.byName) {
+    return masterStudentIndexCache_;
+  }
+  const byId = new Map();
+  const byName = new Map();
+  source.forEach(student => {
+    const id = String(student.id || "").trim();
+    const name = normalizeStudentKey(student.nama);
+    if (id) {
+      if (!byId.has(id)) byId.set(id, []);
+      byId.get(id).push(student);
+    }
+    if (name) {
+      if (!byName.has(name)) byName.set(name, []);
+      byName.get(name).push(student);
+    }
+  });
+  masterStudentIndexCache_ = { source, byId, byName };
+  return masterStudentIndexCache_;
+}
 function findMasterStudentByName(name) {
   const key = normalizeStudentKey(name);
-  if (!key || !Array.isArray(window.masterSantri)) return null;
-  const matches = window.masterSantri.filter(s => normalizeStudentKey(s.nama) === key);
-  // Master can retain a Nonaktif historical row beside the current Aktif row.
-  // Prefer one unique Aktif identity; never guess if more than one Aktif row matches.
+  if (!key) return null;
+  const matches = getMasterStudentIndexes_().byName.get(key) || [];
+  // Keep the existing identity rule: prefer one unique active row; never
+  // guess when multiple active students share the same normalized name.
   const activeMatches = matches.filter(s => normalizeStudentKey(s.status) === "aktif");
   if (activeMatches.length === 1) return activeMatches[0];
   if (activeMatches.length > 1) return null;
@@ -118,8 +151,8 @@ function findMasterStudentByName(name) {
 }
 function findMasterStudentById(id) {
   const key = String(id || "").trim();
-  if (!key || !Array.isArray(window.masterSantri)) return null;
-  const matches = window.masterSantri.filter(s => String(s.id || "").trim() === key);
+  if (!key) return null;
+  const matches = getMasterStudentIndexes_().byId.get(key) || [];
   return matches.length === 1 ? matches[0] : null;
 }
 function findMasterStudentForRecord(record) {
@@ -159,19 +192,25 @@ function buildDailyActivityIndex_(records, targetDate) {
   return index;
 }
 
+const dailyIndexUniqueNamesCache_ = new WeakMap();
 function dailyRecordsForStudent_(index, student) {
   const id = String(student && student.id || "").trim();
   const nameKey = normalizeStudentKey(student && student.nama);
   if (!id) return index.get("legacy:" + nameKey) || [];
   const records = [...(index.get("id:" + id) || [])];
   if (nameKey) {
-    const activeNameMatches = (window.masterSantri || []).filter(item =>
-      normalizeStudentKey(item.nama) === nameKey &&
-      normalizeStudentKey(item.status || "Aktif") === "aktif"
-    );
-    if (activeNameMatches.length === 1) {
-      records.push(...(index.get("legacy:" + nameKey) || []));
+    let uniqueNames = dailyIndexUniqueNamesCache_.get(index);
+    if (!uniqueNames) {
+      const counts = new Map();
+      (window.masterSantri || []).forEach(item => {
+        if (normalizeStudentKey(item.status || "Aktif") !== "aktif") return;
+        const key = normalizeStudentKey(item.nama);
+        if (key) counts.set(key, (counts.get(key) || 0) + 1);
+      });
+      uniqueNames = new Set([...counts.entries()].filter(entry => entry[1] === 1).map(entry => entry[0]));
+      dailyIndexUniqueNamesCache_.set(index, uniqueNames);
     }
+    if (uniqueNames.has(nameKey)) records.push(...(index.get("legacy:" + nameKey) || []));
   }
   return records;
 }
@@ -188,7 +227,17 @@ function findActiveStudentByName(name) {
   const matches = studentList().filter(s => normalizeStudentKey(s.nama) === key);
   return matches.length === 1 ? matches[0] : null;
 }
-function studentList() { if (!window.masterSantri) return []; return window.masterSantri.filter(s => s.status === 'Aktif').sort((a, b) => a.nama.localeCompare(b.nama, "id")); }
+let activeStudentListCache_ = { source: null, value: null };
+function studentList() {
+  const source = Array.isArray(window.masterSantri) ? window.masterSantri : [];
+  if (activeStudentListCache_.source === source && activeStudentListCache_.value) {
+    return activeStudentListCache_.value;
+  }
+  const value = source.filter(s => s.status === 'Aktif')
+    .sort((a, b) => a.nama.localeCompare(b.nama, "id"));
+  activeStudentListCache_ = { source, value };
+  return value;
+}
 function halaqahList() { if (!window.masterHalaqah) return []; return window.masterHalaqah.filter(h => h.status === 'Aktif').sort((a, b) => a.nama.localeCompare(b.nama, "id", {numeric: true})); }
 function kelasList() { if (!window.masterKelas) return []; return window.masterKelas.sort((a, b) => a.nama.localeCompare(b.nama, "id", {numeric: true})); }
 function getHalaqahName(s) { return s.halaqah || ''; }
