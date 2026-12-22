@@ -143,6 +143,28 @@ function recordBelongsToStudent(record, student) {
   if (recordId) return !!studentId && recordId === studentId;
   return normalizeStudentKey(record && record.nama_santri) === normalizeStudentKey(student && student.nama);
 }
+
+function buildDailyActivityIndex_(records, targetDate) {
+  const index = new Map();
+  (records || []).forEach(record => {
+    if (dateKey(record.tanggal) !== targetDate ||
+        !["setoran_kehadiran", "kehadiran"].includes(String(record.tipe || ""))) return;
+    const id = String(record.santri_id || "").trim();
+    const nameKey = normalizeStudentKey(record.nama_santri);
+    const key = id ? "id:" + id : (nameKey ? "name:" + nameKey : "");
+    if (!key) return;
+    if (!index.has(key)) index.set(key, []);
+    index.get(key).push(record);
+  });
+  return index;
+}
+
+function dailyRecordsForStudent_(index, student) {
+  const id = String(student && student.id || "").trim();
+  const nameKey = normalizeStudentKey(student && student.nama);
+  const records = id ? index.get("id:" + id) : index.get("name:" + nameKey);
+  return records || [];
+}
 function recordBelongsToStudentInCurrentHalaqah(record, student) {
   const recordId = String(record && record.santri_id || "").trim();
   const studentId = String(student && student.id || "").trim();
@@ -514,12 +536,13 @@ function filteredStudents() {
 }
 
 // ROSTER & STATS
-function attendanceFor(student) {
-  const targetDate = getActiveDate();
-  const records = activityRecords().filter(r =>
-    dateKey(r.tanggal) === targetDate &&
-    recordBelongsToStudentInCurrentHalaqah(r, student)
-  );
+function attendanceFor(student, dailyIndex) {
+  const records = dailyIndex
+    ? dailyRecordsForStudent_(dailyIndex, student)
+    : activityRecords().filter(r =>
+        dateKey(r.tanggal) === getActiveDate() &&
+        recordBelongsToStudentInCurrentHalaqah(r, student)
+      );
   if (records.some(r => r.tipe === "setoran_kehadiran")) return "Hadir";
   const attendance = records.filter(r => r.tipe === "kehadiran").slice(-1)[0];
   return attendance ? String(attendance.kehadiran || "") : "";
@@ -530,6 +553,7 @@ function renderRoster() {
   if (!list) return;
   const targetDate = getActiveDate();
   const recentExamData = buildRecentExamMap(14);
+  const dailyIndex = buildDailyActivityIndex_(activityRecords(), targetDate);
   list.innerHTML = "";
   byId("roster-wrap").classList.toggle("hidden", students.length === 0);
   byId("roster-empty").classList.toggle("hidden", students.length > 0);
@@ -539,7 +563,8 @@ function renderRoster() {
     const node = byId("roster-row-template").content.cloneNode(true);
     node.querySelector(".row-no").textContent = i + 1;
     node.querySelector(".row-name").textContent = student.nama;
-    const hasSetoran = activityRecords().some(r => recordBelongsToStudent(r, student) && r.tipe === "setoran_kehadiran" && dateKey(r.tanggal) === targetDate);
+    const todayRecords = dailyRecordsForStudent_(dailyIndex, student);
+    const hasSetoran = todayRecords.some(r => r.tipe === "setoran_kehadiran");
     if (hasSetoran) node.querySelector(".row-setoran-badge").classList.remove("hidden");
     const recentExamDate = getRecentExamDate(student, recentExamData);
     const examBadge = node.querySelector(".row-ujian-badge");
@@ -552,7 +577,7 @@ function renderRoster() {
       examBadge.textContent = "Belum Ujian · 14 hari";
     }
     node.querySelector(".row-class").textContent = `Kelas ${student.kelas}`;
-    const att = node.querySelector(".row-attendance"); att.value = attendanceFor(student);
+    const att = node.querySelector(".row-attendance"); att.value = attendanceFor(student, dailyIndex);
     node.querySelector(".save-attendance").addEventListener("click", () => saveAttendance(student, att));
     node.querySelector(".open-setoran").addEventListener("click", () => window.openSetoran(student));
     node.querySelector(".open-ujian").addEventListener("click", () => openUjian(student));
@@ -714,7 +739,7 @@ function renderDashboardFollowups(items) {
 function renderStats() {
   const students = filteredStudents();
   const targetDate = getActiveDate();
-  const currentActivity = activityRecords().filter(r => dateKey(r.tanggal) === targetDate);
+  const dailyIndex = buildDailyActivityIndex_(activityRecords(), targetDate);
   const stats = {
     hadir: 0, sakit: 0, izin: 0, alfa: 0, belumDiisi: 0,
     sudahSetor: 0, lancar: 0, perbaikan: 0, diulang: 0, totalBaris: 0
@@ -722,9 +747,7 @@ function renderStats() {
   const followups = [];
 
   students.forEach(student => {
-    const records = currentActivity.filter(r =>
-      recordBelongsToStudentInCurrentHalaqah(r, student)
-    );
+    const records = dailyRecordsForStudent_(dailyIndex, student);
     const setoranList = records.filter(r => r.tipe === "setoran_kehadiran");
     const attendanceList = records.filter(r => r.tipe === "kehadiran");
     const attendance = setoranList.length
