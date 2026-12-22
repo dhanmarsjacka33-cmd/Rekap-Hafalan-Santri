@@ -48,6 +48,28 @@ const dateKey = v => v ? new Date(v).toLocaleDateString("en-CA") : "";
 let activeInputDate_ = todayKey();
 const attendanceDrafts_ = new Map();
 
+function restoreAttendanceDrafts_() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('rhs_attendance_drafts') || '[]');
+    if (Array.isArray(saved)) saved.forEach(item => {
+      if (item && typeof item.key === 'string' && item.payload && typeof item.payload === 'object') {
+        attendanceDrafts_.set(item.key, item.payload);
+      }
+    });
+  } catch (error) {
+    try { sessionStorage.removeItem('rhs_attendance_drafts'); } catch (_) {}
+  }
+}
+
+function persistAttendanceDrafts_() {
+  try {
+    sessionStorage.setItem('rhs_attendance_drafts',
+      JSON.stringify([...attendanceDrafts_.entries()].map(([key, payload]) => ({key, payload}))));
+  } catch (error) {
+    // Draft tetap ada di memori untuk sesi aktif jika penyimpanan sesi tidak tersedia.
+  }
+}
+
 const getActiveDate = () => activeInputDate_ || todayKey();
 
 function setActiveInputDate_(value, rerender = true) {
@@ -132,6 +154,7 @@ function stageAttendanceDraft_(student, status, date = getActiveDate(), savedSta
       kehadiran: status
     });
   }
+  persistAttendanceDrafts_();
   updateAttendanceDraftUI_();
 }
 
@@ -146,6 +169,7 @@ async function saveAttendanceDrafts_() {
     const result = await window.dataSdk.bulkAttendance(payloads, true);
     if (!result || !result.isOk) throw new Error(result && result.message || 'Presensi gagal disimpan.');
     current.forEach(item => attendanceDrafts_.delete(item.key));
+    persistAttendanceDrafts_();
     showToast(result.message || payloads.length + ' perubahan presensi berhasil disimpan.');
     await refreshData();
     updateAttendanceDraftUI_();
@@ -422,6 +446,7 @@ if (byId("logout-btn")) {
     try { await window.dataSdk.logout(); } catch (e) { /* token tetap dihapus lokal */ }
     sessionStorage.removeItem("rhs_session");
     sessionStorage.removeItem("rhs_user");
+    sessionStorage.removeItem("rhs_attendance_drafts");
     localStorage.removeItem("rhs_user");
     window.currentUser = null;
     window.records = [];
@@ -434,6 +459,7 @@ if (byId("logout-btn")) {
 function clearLocalSession_(showLogin = true) {
   sessionStorage.removeItem("rhs_session");
   sessionStorage.removeItem("rhs_user");
+  sessionStorage.removeItem("rhs_attendance_drafts");
   localStorage.removeItem("rhs_user");
   window.currentUser = null;
   window.records = [];
@@ -2693,6 +2719,7 @@ if ('serviceWorker' in navigator) {
 
 // INIT APP
 window.addEventListener("DOMContentLoaded", () => {
+  restoreAttendanceDrafts_();
   setActiveInputDate_(todayKey(), false);
   updateAttendanceDraftUI_();
   if (byId("rekap-bulan-input")) byId("rekap-bulan-input").value = new Date().toISOString().slice(0, 7);
