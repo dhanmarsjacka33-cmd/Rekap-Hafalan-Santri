@@ -691,15 +691,52 @@ function profileFromUserRow_(entry) {
   };
 }
 
+function rhsSessionIndexKey_(username) {
+  const digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    authNorm_(username),
+    Utilities.Charset.UTF_8
+  );
+  return 'rhs_user_sessions_' + Utilities.base64EncodeWebSafe(digest).replace(/=+$/g, '').slice(0, 40);
+}
+
 function createRhsSession_(profile) {
+  const cache = CacheService.getScriptCache();
   const token = Utilities.getUuid().replace(/-/g, '') +
     Utilities.getUuid().replace(/-/g, '');
-  CacheService.getScriptCache().put(
+  cache.put(
     'rhs_session_' + token,
     JSON.stringify(profile),
     RHS_SESSION_TTL_SECONDS
   );
+  const indexKey = rhsSessionIndexKey_(profile.username);
+  let tokens = [];
+  try {
+    tokens = JSON.parse(cache.get(indexKey) || '[]');
+    if (!Array.isArray(tokens)) tokens = [];
+  } catch (e) {
+    tokens = [];
+  }
+  tokens = tokens.filter(Boolean).slice(-99);
+  tokens.push(token);
+  cache.put(indexKey, JSON.stringify(tokens), RHS_SESSION_TTL_SECONDS);
   return token;
+}
+
+function invalidateRhsSessionsForUsername_(username) {
+  const cache = CacheService.getScriptCache();
+  const indexKey = rhsSessionIndexKey_(username);
+  let tokens = [];
+  try {
+    tokens = JSON.parse(cache.get(indexKey) || '[]');
+    if (!Array.isArray(tokens)) tokens = [];
+  } catch (e) {
+    tokens = [];
+  }
+  tokens.forEach(token => {
+    if (token) cache.remove('rhs_session_' + String(token));
+  });
+  cache.remove(indexKey);
 }
 
 function getRhsSession_(payload) {
@@ -800,6 +837,10 @@ function grantTeacherAccessForAdmin_(payload, profile) {
   const entry = findUserByUsername_(username);
   if (!entry || String(entry.row[entry.info.columns.role] || '').trim() !== 'Guru') {
     return err('Akun tujuan tidak ditemukan atau bukan akun Guru.');
+  }
+  const primaryHalaqah = String(entry.row[entry.info.columns.reference] || '').trim();
+  if (authNorm_(primaryHalaqah) === authNorm_(halaqah)) {
+    return err('Halaqah tersebut sudah menjadi penugasan utama Guru.');
   }
   const master = getMasterData();
   if (!master.isOk || !(master.halaqah || []).some(h =>
@@ -1040,10 +1081,21 @@ function updateUserForAdmin_(payload, profile) {
   const duplicate = findUserByUsername_(username);
   if (duplicate && duplicate.rowIndex !== entry.rowIndex) return err('Username sudah digunakan.');
   const c = entry.info.columns;
+  const previousUsername = String(entry.row[c.username] || oldUsername);
+  const previousRole = String(entry.row[c.role] || '');
+  const previousReference = String(entry.row[c.reference] || '');
   entry.info.sheet.getRange(entry.rowIndex, c.username + 1).setValue(username);
   if (pin) entry.info.sheet.getRange(entry.rowIndex, c.pin + 1).setValue(pin);
   entry.info.sheet.getRange(entry.rowIndex, c.role + 1).setValue(role);
   entry.info.sheet.getRange(entry.rowIndex, c.reference + 1).setValue(halaqah);
+  // A PIN, username, role, or assignment change revokes every existing token.
+  invalidateRhsSessionsForUsername_(previousUsername);
+  if (authNorm_(username) !== authNorm_(previousUsername)) {
+    invalidateRhsSessionsForUsername_(username);
+  }
+  logAuditAction_(profile.username, 'Edit Akun',
+    previousUsername + ' (' + previousRole + ' · ' + previousReference + ') → ' +
+    username + ' (' + role + ' · ' + halaqah + ')');
   return ok({ username: username });
 }
 
@@ -1060,6 +1112,8 @@ function deleteUserForAdmin_(payload, profile) {
     if (admins.length <= 1) return err('Akun Admin terakhir tidak dapat dihapus.');
   }
   entry.info.sheet.deleteRow(entry.rowIndex);
+  invalidateRhsSessionsForUsername_(username);
+  logAuditAction_(profile.username, 'Hapus Akun', username + ' · ' + String(entry.row[c.role] || ''));
   return ok({});
 }
 
@@ -1303,7 +1357,23 @@ function routeApi(action, payload, sessionToken) {
         else if (action === 'updateKelas') result = wrap(updateKelas(payload));
         else if (action === 'deleteKelas') result = wrap(deleteKelas(payload));
         else result = mutateSantriBulk(payload);
-        if (result && result.isOk) logAuditAction_(profile.username, action, JSON.stringify(payload).slice(0, 850));
+        if (result && result.isOk) {
+          let details = '';
+          if (action === 'createSantri' || action === 'updateSantri') {
+            details = String(payload.nama || '') + ' · kelas ' + String(payload.kelas || '') +
+              ' · ' + String(payload.halaqah || '');
+          } else if (action === 'deleteSantri') {
+            details = 'Santri ID ' + String(payload.id || '');
+          } else if (action === 'bulkCreateSantri') {
+            details = 'Jumlah impor: ' + (Array.isArray(payload) ? payload.length : 0);
+          } else if (action === 'mutateSantriBulk') {
+            details = 'Jumlah mutasi: ' + ((payload && payload.items) || []).length;
+          } else {
+            details = String(payload.nama || payload.oldNama || '') +
+              (payload.guru ? ' · ' + String(payload.guru) : '');
+          }
+          logAuditAction_(profile.username, action, details);
+        }
         return result;
       }
 
@@ -1313,7 +1383,12 @@ function routeApi(action, payload, sessionToken) {
       }
       case 'createUser': {
         const denied = ensureAdminUser_(profile);
-        return denied || createUserForAdmin_(payload, profile);
+        if (denied) return denied;
+        const result = createUserForAdmin_(payload, profile);
+        if (result.isOk) logAuditAction_(profile.username, 'Tambah Akun',
+          String(payload.username || '') + ' · ' + String(payload.role || '') +
+          ' · ' + String(payload.halaqah || ''));
+        return result;
       }
       case 'updateUser': {
         const denied = ensureAdminUser_(profile);
