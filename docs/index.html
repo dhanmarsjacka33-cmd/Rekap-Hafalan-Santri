@@ -55,7 +55,33 @@
     @media (max-width: 768px) {
       .modal-content { width: 100%; height: 100%; max-height: 100%; border-radius: 0; }
       .desktop-nav { display: none !important; }
+      #roster-wrap { overflow: visible; border: 0; }
+      #roster-wrap .roster-responsive-table,
+      #roster-wrap .roster-responsive-table tbody,
+      #roster-wrap .roster-responsive-table tr,
+      #roster-wrap .roster-responsive-table td { display: block; width: 100%; }
+      #roster-wrap .roster-responsive-table thead { display: none; }
+      #roster-wrap .roster-responsive-table tbody tr {
+        margin-bottom: 12px; padding: 10px 12px; border: 1px solid #e4dccb;
+        border-radius: 12px; background: white; box-shadow: 0 1px 2px rgba(0,0,0,.04);
+      }
+      #roster-wrap .roster-responsive-table tbody td {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 7px 0 !important; border: 0 !important; text-align: left !important; white-space: normal;
+      }
+      #roster-wrap .roster-responsive-table tbody td::before {
+        content: attr(data-label); min-width: 78px; color: #78716c; font-size: 12px; font-weight: 700;
+      }
+      #roster-wrap .roster-responsive-table tbody td[data-label="Aksi"] {
+        display: block; border-top: 1px solid #f1f0ed !important; margin-top: 5px; padding-top: 10px !important;
+      }
+      #roster-wrap .roster-responsive-table tbody td[data-label="Aksi"]::before { display: block; margin-bottom: 7px; }
+      #roster-wrap .roster-responsive-table tbody td[data-label="Aksi"] > div { justify-content: flex-start; }
+      #roster-wrap .roster-responsive-table .row-attendance { min-width: 0; max-width: 180px; }
+      .nav-bottom-btn { min-width: 52px; min-height: 48px; }
+      .field-input, .input-base { font-size: 14px; }
     }
+    label { font-size: max(12px, 0.8125rem); }
     @media (min-width: 769px) { .mobile-nav { display: none !important; } }
   </style>
 </head>
@@ -94,9 +120,9 @@
         <nav class="desktop-nav flex gap-2 p-1.5 bg-[#26372d] rounded-xl shadow-inner overflow-x-auto">
           <button id="nav-dashboard" class="nav-btn bg-white shadow-sm text-[#1f6f54] font-bold px-4 py-2 rounded-lg text-sm flex items-center gap-2 whitespace-nowrap transition-colors"><i data-lucide="layout-dashboard" style="width:16px;height:16px"></i> Dashboard</button>
           <button id="nav-input" class="nav-btn text-stone-300 font-semibold hover:text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2 whitespace-nowrap transition-colors"><i data-lucide="edit-3" style="width:16px;height:16px"></i> Input Data</button>
-          <button id="nav-laporan" class="nav-btn text-stone-300 font-semibold hover:text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2 whitespace-nowrap transition-colors"><i data-lucide="folder-open" style="width:16px;height:16px"></i> Mutasi & Rapor</button>
+          <button id="nav-laporan" class="nav-btn text-stone-300 font-semibold hover:text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2 whitespace-nowrap transition-colors"><i data-lucide="folder-open" style="width:16px;height:16px"></i> Laporan</button>
           <button id="nav-agenda" class="nav-btn text-stone-300 font-semibold hover:text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2 whitespace-nowrap transition-colors"><i data-lucide="calendar" style="width:16px;height:16px"></i> Kalender</button>
-          <button id="nav-guru" class="nav-btn text-stone-300 font-semibold hover:text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2 whitespace-nowrap transition-colors"><i data-lucide="clipboard-check" style="width:16px;height:16px"></i> Rekap Guru</button>
+          <button id="nav-guru" class="nav-btn text-stone-300 font-semibold hover:text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2 whitespace-nowrap transition-colors"><i data-lucide="clipboard-check" style="width:16px;height:16px"></i> Aktivitas Guru</button>
         </nav>
       </div>
     </div>
@@ -121,19 +147,40 @@
     <div id="view-dashboard" class="space-y-6 soft-enter block">
       <div class="flex justify-center mb-4"><div class="bg-stone-200 p-1 rounded-xl flex gap-1"><button id="tab-dash-ringkasan" class="px-6 py-2 rounded-lg text-sm font-bold bg-white text-emerald-700 shadow-sm transition-all" onclick="switchDashTab('ringkasan')">Ringkasan</button><button id="tab-dash-analitik" class="px-6 py-2 rounded-lg text-sm font-bold text-stone-500 hover:text-stone-700 transition-all" onclick="switchDashTab('analitik')">Analitik & Leaderboard</button></div></div>
       <div id="dash-ringkasan" class="space-y-6">
-        <section class="grid grid-cols-1 lg:grid-cols-4 gap-4">
-          <div class="lg:col-span-1 grid grid-cols-2 lg:grid-cols-1 gap-3">
-            <article class="canva-card rounded-xl p-4 shadow-sm flex flex-col justify-center text-center"><p class="text-[11px] text-stone-500 uppercase font-bold tracking-wide mb-1">Santri Tampil</p><p id="stat-santri" class="text-3xl font-bold text-[#1f6f54]">0</p></article>
-            <article class="canva-card rounded-xl p-4 shadow-sm flex flex-col justify-center text-center"><p class="text-[11px] text-stone-500 uppercase font-bold tracking-wide mb-1">Hadir (Hari Ini)</p><p id="stat-hadir" class="text-3xl font-bold text-[#20744e]">0</p></article>
-            <article class="canva-card rounded-xl p-4 shadow-sm flex flex-col justify-center text-center lg:col-span-1 col-span-2"><p class="text-[11px] text-stone-500 uppercase font-bold tracking-wide mb-1">Total Setoran</p><p class="text-3xl font-bold text-[#1f6f54]"><span id="stat-baris">0</span> <span class="text-sm font-normal text-stone-400">baris</span></p></article>
+        <section class="canva-card rounded-2xl p-5 sm:p-6 bg-[#1c2821] text-white shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div><p class="text-xs font-bold tracking-[.14em] uppercase text-[#a3d9c9]">Rekap Hafalan Santri</p><h2 id="dash-greeting-user" class="text-xl sm:text-2xl font-bold mt-1">Assalamu'alaikum</h2><p id="dash-date" class="text-sm text-stone-300 mt-1">Tanggal hari ini</p></div>
+            <span class="inline-flex items-center gap-2 bg-[#26372d] rounded-full px-3 py-2 text-xs font-semibold text-emerald-200"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>Terhubung</span>
           </div>
-          <div class="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-3">
-            <article class="canva-card rounded-xl p-4 shadow-sm flex flex-col"><h3 class="text-xs font-bold text-stone-600 mb-2">Persentase Kehadiran</h3><div class="relative w-full h-[200px] mx-auto mt-2"><canvas id="attendanceChart"></canvas></div></article>
-            <article class="canva-card rounded-xl p-4 shadow-sm flex flex-col"><h3 class="text-xs font-bold text-stone-600 mb-2">Kualitas Setoran (Lancar/Perbaikan/Diulang)</h3><div class="relative w-full h-[200px] mx-auto mt-2"><canvas id="setoranChart"></canvas></div></article>
-          </div>
+        </section>
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <article class="canva-card rounded-xl p-4 shadow-sm"><p class="text-xs text-stone-500 font-semibold mb-1">Total Santri</p><p id="stat-santri" class="text-3xl font-bold text-[#1f6f54]">0</p></article>
+          <article class="canva-card rounded-xl p-4 shadow-sm"><p class="text-xs text-stone-500 font-semibold mb-1">Sudah Setor</p><p id="stat-hadir" class="text-3xl font-bold text-emerald-700">0</p></article>
+          <article class="canva-card rounded-xl p-4 shadow-sm"><p class="text-xs text-stone-500 font-semibold mb-1">Belum Setor</p><p id="stat-belum-setor" class="text-3xl font-bold text-amber-700">0</p></article>
+          <article class="canva-card rounded-xl p-4 shadow-sm"><p class="text-xs text-stone-500 font-semibold mb-1">Progres Setoran</p><p id="stat-progres" class="text-3xl font-bold text-[#1f6f54]">0%</p></article>
+        </section>
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <article class="canva-card rounded-2xl p-5 shadow-sm lg:col-span-2">
+            <div class="flex items-center justify-between gap-2 mb-3"><div><h3 class="font-bold text-stone-800">Perlu Ditindaklanjuti</h3><p class="text-xs text-stone-500 mt-1">Santri yang belum memiliki setoran pada tanggal terpilih.</p></div><span id="dash-followup-count" class="rounded-full bg-amber-50 text-amber-800 px-3 py-1 text-xs font-bold">0 santri</span></div>
+            <div id="dash-followup-list"></div>
+          </article>
+          <article class="canva-card rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+            <div><h3 class="font-bold text-stone-800">Akses Cepat</h3><p class="text-xs text-stone-500 mt-1">Langsung menuju pekerjaan harian.</p></div>
+            <div class="grid grid-cols-2 lg:grid-cols-1 gap-2 mt-4">
+              <button type="button" class="btn-main w-full" onclick="document.getElementById('nav-input').click()">Input Hafalan</button>
+              <button type="button" class="btn-outline w-full" onclick="document.getElementById('nav-input').click();setTimeout(function(){document.getElementById('mode-roster-btn').click()},80)">Presensi</button>
+              <button type="button" class="btn-outline w-full" onclick="document.getElementById('nav-laporan').click()">Lihat Rapor</button>
+              <button type="button" class="btn-outline w-full" onclick="switchDashTab('analitik')">Analitik</button>
+            </div>
+            <div class="mt-4 border-t border-stone-100 pt-3"><p class="text-xs text-stone-500">Total hafalan baru</p><p class="text-xl font-bold text-[#1f6f54]"><span id="stat-baris">0</span> <span class="text-xs font-normal text-stone-500">baris Sabaq</span></p></div>
+          </article>
         </section>
       </div>
       <div id="dash-analitik" class="space-y-6 hidden">
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <article class="canva-card rounded-xl p-4 shadow-sm flex flex-col"><h3 class="font-semibold text-sm text-stone-700 mb-2">Presensi: Hadir, Izin, Sakit, Alfa, dan Belum Diisi</h3><div class="relative w-full h-[220px]"><canvas id="attendanceChart"></canvas></div></article>
+          <article class="canva-card rounded-xl p-4 shadow-sm flex flex-col"><h3 class="font-semibold text-sm text-stone-700 mb-2">Kualitas Setoran</h3><div class="relative w-full h-[220px]"><canvas id="setoranChart"></canvas></div></article>
+        </section>
         <section class="canva-card rounded-2xl p-5 shadow-sm">
           <h2 class="text-xl font-bold">Grafik Tren Sabaq, Sabqi, Manzil</h2>
           <p class="text-stone-500 text-sm mt-1 mb-4">Tren penambahan hafalan per hari berdasarkan 3 lapis sistem.</p>
@@ -151,12 +198,12 @@
           <div class="flex flex-col xl:flex-row xl:items-end justify-between gap-4 mb-5">
             <div>
               <h2 class="text-xl font-bold">Leaderboard & Peringkat</h2>
-              <p class="text-stone-500 text-sm mt-1">Pencapaian, buronan, dan kandidat kenaikan.</p>
+              <p class="text-stone-500 text-sm mt-1">Pencapaian hafalan dan santri yang perlu perhatian.</p>
               <div class="flex flex-wrap gap-2 mt-3 items-center">
                 <button id="tab-leaderboard-quran" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-[#1f6f54] text-white transition-all">Al-Quran</button>
                 <button id="tab-leaderboard-iqra" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-[#f3eee2] text-[#4a4436] transition-all">Iqra</button>
                 <button id="tab-leaderboard-ujian" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-[#f3eee2] text-[#4a4436] transition-all">Nilai Ujian</button>
-                <button id="tab-leaderboard-wanted" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-rose-50 text-rose-800 border border-rose-200 transition-all hover:bg-rose-100 flex items-center gap-1"><i data-lucide="skull" style="width:14px;height:14px"></i> Most Wanted</button>
+                <button id="tab-leaderboard-wanted" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-rose-50 text-rose-800 border border-rose-200 transition-all hover:bg-rose-100 flex items-center gap-1"><i data-lucide="skull" style="width:14px;height:14px"></i> Perlu Pendampingan</button>
                 <button id="tab-leaderboard-kandidat" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 transition-all hover:bg-indigo-100 flex items-center gap-1"><i data-lucide="graduation-cap" style="width:14px;height:14px"></i> Kandidat Kenaikan</button>
                 <button id="print-leaderboard-btn" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-stone-700 text-white shadow-sm inline-flex items-center gap-1.5 hover:opacity-90 ml-auto xl:ml-2"><i data-lucide="printer" style="width:14px;height:14px"></i> Cetak PDF</button>
               </div>
@@ -201,7 +248,7 @@
           <div id="input-roster-body" class="mt-4 border-t border-stone-100 pt-4">
             <p id="roster-empty" class="text-center text-stone-500 py-10">Memuat data santri...</p>
             <div id="roster-wrap" class="hidden overflow-x-auto rounded-xl border border-[#e4dccb]">
-              <table class="w-full min-w-[840px] text-sm">
+              <table class="w-full min-w-0 text-sm roster-responsive-table">
                 <thead class="bg-[#f3eee2] text-[#4a4436]"><tr><th class="text-left px-4 py-3 font-semibold w-12">No.</th><th class="text-left px-4 py-3 font-semibold">Nama Santri</th><th class="text-left px-4 py-3 font-semibold">Kelas</th><th class="text-left px-4 py-3 font-semibold">Kehadiran</th><th class="text-right px-4 py-3 font-semibold">Aksi</th></tr></thead>
                 <tbody id="roster-list"></tbody>
               </table>
@@ -217,7 +264,7 @@
           <div class="flex items-center gap-2 mb-2"><div class="relative flex-1"><input type="text" id="search-input-cepat" class="input-base pl-9" placeholder="Cari nama santri..." autocomplete="off"><i data-lucide="search" class="absolute left-3 top-3 text-stone-400" style="width:16px;height:16px"></i></div><div class="flex items-center gap-2 bg-white border border-stone-200 rounded-lg px-2 h-11"><label class="text-[11px] font-bold text-stone-500 uppercase" for="global-input-date">Tgl:</label><input type="date" id="global-input-date" class="text-sm font-bold text-emerald-700 outline-none bg-transparent" style="width: 110px;"></div></div>
           <div class="flex items-center justify-between">
             <div class="flex gap-2 overflow-x-auto py-1" style="scrollbar-width: none;"><button class="chip active" data-filter="semua">Semua</button><button class="chip" data-filter="belum">Belum Setor</button><button class="chip" data-filter="sudah">Sudah Setor</button><button class="chip" data-filter="alfa">Alfa</button></div>
-            <div class="flex items-center gap-2"><button id="add-student-btn-mobile" type="button" class="text-xs font-bold text-emerald-700 bg-white border border-emerald-200 px-2 py-2 rounded-lg whitespace-nowrap flex items-center gap-1 shadow-sm"><i data-lucide="user-plus" style="width:14px;height:14px"></i> Santri</button><button id="btn-isi-massal" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200 whitespace-nowrap flex items-center gap-1"><i data-lucide="copy-check" style="width:14px;height:14px"></i> Massal Juz</button></div>
+            <div class="flex items-center gap-2"><button id="add-student-btn-mobile" type="button" class="text-xs font-bold text-emerald-700 bg-white border border-emerald-200 px-2 py-2 rounded-lg whitespace-nowrap flex items-center gap-1 shadow-sm"><i data-lucide="user-plus" style="width:14px;height:14px"></i> Santri</button><button id="btn-isi-massal" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200 whitespace-nowrap flex items-center gap-1"><i data-lucide="copy-check" style="width:14px;height:14px"></i> Isi Juz Kosong</button></div>
           </div>
         </div>
         <div id="list-input-cepat" class="space-y-3"></div>
@@ -238,7 +285,7 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label class="block text-sm font-semibold mb-1" for="f-baris">Jumlah Baris</label><select id="f-baris" class="field-input"></select><input id="f-baris-custom" type="number" min="1" class="field-input hidden mt-2" placeholder="Baris custom"></div>
-            <div><label class="block text-sm font-semibold mb-1" for="f-status">Kualitas Predikat</label><select id="f-status" class="field-input"><option value="Lancar">Lancar</option><option value="Perlu Perbaikan">Perlu Perbaikan</option><option value="Diulang">Diulang</option></select></div>
+            <div><label class="block text-sm font-semibold mb-1" for="f-status">Kualitas Setoran</label><select id="f-status" class="field-input"><option value="Lancar">Lancar</option><option value="Perlu Perbaikan">Perlu Perbaikan</option><option value="Diulang">Diulang</option></select></div>
           </div>
           <div><label class="block text-sm font-semibold mb-1" for="f-evaluasi">Catatan Khusus</label><textarea id="f-evaluasi" rows="2" class="field-input" placeholder="Catatan..."></textarea></div>
           <p id="setoran-error" class="hidden text-sm text-red-700 rounded-lg bg-red-50 px-3 py-2"></p>
@@ -640,19 +687,19 @@
 <nav class="mobile-nav fixed bottom-0 w-full bg-white border-t border-stone-200 flex justify-around py-2 px-1 z-50 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] pb-[env(safe-area-inset-bottom)]">
   <button class="nav-bottom-btn flex flex-col items-center gap-1 text-emerald-600" onclick="document.getElementById('nav-dashboard').click()"><i data-lucide="layout-dashboard" style="width:22px;height:22px"></i><span class="text-[10px] font-bold">Home</span></button>
   <button class="nav-bottom-btn flex flex-col items-center gap-1 text-stone-400" onclick="document.getElementById('nav-input').click()"><i data-lucide="edit-3" style="width:22px;height:22px"></i><span class="text-[10px] font-bold">Input</span></button>
-  <button class="nav-bottom-btn flex flex-col items-center gap-1 text-stone-400" onclick="document.getElementById('nav-laporan').click()"><i data-lucide="folder-open" style="width:22px;height:22px"></i><span class="text-[10px] font-bold">Rapor</span></button>
+  <button class="nav-bottom-btn flex flex-col items-center gap-1 text-stone-400" onclick="document.getElementById('nav-laporan').click()"><i data-lucide="folder-open" style="width:22px;height:22px"></i><span class="text-[10px] font-bold">Laporan</span></button>
   <button class="nav-bottom-btn flex flex-col items-center gap-1 text-stone-400" onclick="document.getElementById('nav-agenda').click()"><i data-lucide="calendar" style="width:22px;height:22px"></i><span class="text-[10px] font-bold">Agenda</span></button>
-  <button id="nav-bottom-guru" class="nav-bottom-btn flex flex-col items-center gap-1 text-stone-400" onclick="document.getElementById('nav-guru').click()"><i data-lucide="clipboard-check" style="width:22px;height:22px"></i><span class="text-[10px] font-bold">Guru</span></button>
+  <button id="nav-bottom-guru" class="nav-bottom-btn flex flex-col items-center gap-1 text-stone-400" onclick="document.getElementById('nav-guru').click()"><i data-lucide="clipboard-check" style="width:22px;height:22px"></i><span class="text-[10px] font-bold">Aktivitas</span></button>
 </nav>
 
 <!-- TEMPLATES -->
 <template id="roster-row-template">
   <tr class="roster-row border-t border-[#eee7d8]">
-    <td class="row-no px-4 py-3 text-stone-500"></td>
-    <td class="px-4 py-3"><div class="flex items-center gap-1.5 flex-wrap"><span class="row-name font-semibold"></span><span class="row-setoran-badge hidden px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800">✓ Setor</span><span class="row-ujian-badge hidden px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800">★ Ujian</span></div></td>
-    <td class="row-class px-4 py-3 text-stone-600"></td>
-    <td class="px-4 py-3"><select class="row-attendance field-input !py-1.5 min-w-28 text-sm"><option value="Hadir">Hadir</option><option value="Izin">Izin</option><option value="Sakit">Sakit</option><option value="Alfa">Alfa</option></select></td>
-    <td class="px-4 py-3 text-right whitespace-nowrap"><button type="button" class="canva-button save-attendance rounded-lg px-3 py-1.5 text-xs font-semibold">Presensi</button><button type="button" class="canva-button open-setoran ml-1 rounded-lg px-3 py-1.5 text-xs font-semibold bg-emerald-700">Setoran</button><button type="button" class="canva-button open-ujian ml-1 rounded-lg px-3 py-1.5 text-xs font-semibold bg-amber-600">Ujian</button><button type="button" class="canva-button edit-student ml-1 rounded-lg px-3 py-1.5 text-xs font-semibold bg-stone-500 text-white">Edit</button><button type="button" class="delete-student ml-2 text-xs font-semibold text-rose-600 hover:underline">Hapus</button></td>
+    <td data-label="No" class="row-no px-4 py-3 text-stone-500"></td>
+    <td data-label="Nama Santri" class="px-4 py-3"><div class="flex items-center gap-1.5 flex-wrap"><span class="row-name font-semibold"></span><span class="row-setoran-badge hidden px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800">✓ Setor</span><span class="row-ujian-badge hidden px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800">★ Ujian</span></div></td>
+    <td data-label="Kelas" class="row-class px-4 py-3 text-stone-600"></td>
+    <td data-label="Kehadiran" class="px-4 py-3"><select class="row-attendance field-input min-w-28 text-sm"><option value="">Belum Diisi</option><option value="Hadir">Hadir</option><option value="Izin">Izin</option><option value="Sakit">Sakit</option><option value="Alfa">Alfa</option></select></td>
+    <td data-label="Aksi" class="px-4 py-3 text-right"><div class="flex flex-wrap gap-1 justify-end"><button type="button" class="canva-button save-attendance rounded-lg px-3 py-2 text-sm font-semibold">Presensi</button><button type="button" class="canva-button open-setoran rounded-lg px-3 py-2 text-sm font-semibold bg-emerald-700">Setoran</button><button type="button" class="canva-button open-ujian rounded-lg px-3 py-2 text-sm font-semibold bg-amber-600">Ujian</button><button type="button" class="canva-button edit-student rounded-lg px-3 py-2 text-sm font-semibold bg-stone-500 text-white">Edit</button><button type="button" class="delete-student px-2 py-2 text-sm font-semibold text-rose-600 hover:underline">Hapus</button></div></td>
   </tr>
 </template>
 
@@ -677,14 +724,12 @@
 </template>
 
 <template id="leaderboard-wanted-template">
-  <article class="rounded-xl overflow-hidden shadow-lg border-2 border-amber-900/80 relative flex flex-col items-center p-4 text-center transform hover:scale-105 transition-all bg-amber-50" style="background: linear-gradient(180deg, #f3e5ab 0%, #e0c98b 100%);">
-    <h3 class="text-2xl font-black text-amber-950 tracking-[0.2em] mb-2" style="font-family: 'Impact', sans-serif;">WANTED</h3>
-    <div class="w-full h-32 bg-stone-200 border-4 border-amber-950 mb-2 flex flex-col items-center justify-center relative shadow-inner overflow-hidden"><img class="wanted-photo w-full h-full object-cover hidden" src="" alt="Buronan"><div class="wanted-placeholder flex flex-col items-center"><i data-lucide="user-minus" class="text-stone-400" style="width:40px;height:40px"></i><p class="text-[9px] text-stone-400 font-bold mt-1">NO PHOTO</p></div></div>
-    <p class="text-[11px] font-black text-amber-950 tracking-widest mt-1 uppercase">MOST WANTED</p>
-<p class="text-[10px] text-amber-900/70 mb-2 font-bold uppercase text-center">By Jannah</p>
-    <p class="font-bold text-amber-950 uppercase text-base mt-0 mb-0 leading-tight wanted-name line-clamp-1 w-full"></p>
-    <p class="text-[9px] text-amber-900/70 mb-2 wanted-meta font-bold"></p>
-    <div class="mt-2 bg-rose-700 w-full py-1.5 border border-rose-900 shadow-sm z-10 flex flex-col"><p class="text-[9px] text-rose-200 font-bold tracking-widest uppercase text-center leading-tight">Sudah ditunggu setoran selama:</p><p class="text-lg text-white font-black tracking-widest uppercase wanted-days" style="font-family: 'Impact', sans-serif;"></p></div>
+  <article class="canva-card rounded-xl p-4 border border-amber-200 bg-amber-50/50 flex flex-col items-center text-center">
+    <div class="w-20 h-20 rounded-full bg-white border border-amber-200 mb-3 flex items-center justify-center overflow-hidden"><img class="wanted-photo w-full h-full object-cover hidden" src="" alt="Foto santri"><div class="wanted-placeholder flex flex-col items-center"><i data-lucide="user-round" class="text-stone-400" style="width:30px;height:30px"></i></div></div>
+    <p class="text-xs font-bold text-amber-800 uppercase tracking-wide">Perlu Pendampingan</p>
+    <p class="font-bold text-stone-800 text-base mt-2 leading-tight wanted-name w-full"></p>
+    <p class="text-xs text-stone-500 mt-1 wanted-meta"></p>
+    <div class="mt-3 rounded-lg bg-white border border-amber-200 px-4 py-2 w-full"><p class="text-xs text-stone-500">Belum ada setoran selama</p><p class="text-lg text-amber-800 font-bold wanted-days"></p></div>
   </article>
 </template>
 
@@ -715,10 +760,10 @@
 </template>
 
 <script src="./js/config.js?v=11"></script>
-<script src="./js/api.js?v=13"></script>
-<script src="./js/app.js?v=19"></script>
-<script src="./js/fitur-baru.js?v=12"></script>
-<script src="./js/input-cepat.js?v=12"></script>
+<script src="./js/api.js?v=14"></script>
+<script src="./js/app.js?v=20"></script>
+<script src="./js/fitur-baru.js?v=13"></script>
+<script src="./js/input-cepat.js?v=13"></script>
 <script src="./js/export-rekap-kelas.js?v=13"></script>
 </body>
 </html>
