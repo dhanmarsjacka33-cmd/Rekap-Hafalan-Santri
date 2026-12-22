@@ -26,6 +26,8 @@ const SH_MASTER_SANTRI = 'Master_Santri';
 const SH_MASTER_HALAQAH = 'Master_Halaqah';
 const H_MASTER_SANTRI = ['ID','Nama','Kelas','Halaqah','Foto','Status','Sumber','Catatan'];
 const H_MASTER_HALAQAH = ['ID','Nama','Guru','Status','Sumber'];
+const SH_USERS = 'Users';
+const SH_AUDIT_LOG = 'Audit Log';
 
 // ============================================================
 // WEB APP ENTRY
@@ -575,42 +577,451 @@ function getRiwayatSetoran(data) {
 }
 
 // ============================================================
+// SERVER-SIDE AUTHENTICATION & AUTHORIZATION
+// ============================================================
+const RHS_SESSION_TTL_SECONDS = 21600; // 6 jam
+
+function authNorm_(value) {
+  return normalizeIdentityMigrationValue_(value);
+}
+
+function userSheetInfo_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_USERS);
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(authNorm_);
+  const index = name => headers.indexOf(authNorm_(name));
+  const columns = {
+    username: index('Username'),
+    pin: index('PIN'),
+    role: index('Role'),
+    reference: index('Referensi')
+  };
+  if (Object.values(columns).some(i => i < 0)) {
+    throw new Error('Format sheet Users harus memiliki kolom Username, PIN, Role, Referensi.');
+  }
+  return { sheet: sheet, values: values, columns: columns };
+}
+
+function findUserByUsername_(username) {
+  const info = userSheetInfo_();
+  if (!info) return null;
+  const key = authNorm_(username);
+  const matches = [];
+  for (let i = 1; i < info.values.length; i++) {
+    if (authNorm_(info.values[i][info.columns.username]) === key) {
+      matches.push({ rowIndex: i + 1, row: info.values[i], info: info });
+    }
+  }
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function profileFromUserRow_(entry) {
+  const c = entry.info.columns;
+  const role = String(entry.row[c.role] || '').trim();
+  const reference = String(entry.row[c.reference] || '').trim();
+  return {
+    username: String(entry.row[c.username] || '').trim(),
+    role: role,
+    halaqah: role === 'Guru' ? reference : ''
+  };
+}
+
+function createRhsSession_(profile) {
+  const token = Utilities.getUuid().replace(/-/g, '') +
+    Utilities.getUuid().replace(/-/g, '');
+  CacheService.getScriptCache().put(
+    'rhs_session_' + token,
+    JSON.stringify(profile),
+    RHS_SESSION_TTL_SECONDS
+  );
+  return token;
+}
+
+function getRhsSession_(payload) {
+  const token = String(payload && payload.sessionToken || '').trim();
+  if (!token || token.length > 128) return null;
+  const raw = CacheService.getScriptCache().get('rhs_session_' + token);
+  if (!raw) return null;
+  try {
+    const profile = JSON.parse(raw);
+    if (!profile || !profile.username ||
+        !['Admin', 'Guru'].includes(profile.role)) return null;
+    return profile;
+  } catch (e) {
+    return null;
+  }
+}
+
+function loginRhsUser_(payload) {
+  const username = String(payload && payload.username || '').trim();
+  const pin = String(payload && payload.pin || '').trim();
+  if (!username || !pin) return err('Username dan PIN wajib diisi.');
+
+  const cache = CacheService.getScriptCache();
+  const attemptKey = 'rhs_login_attempt_' + authNorm_(username);
+  const attempts = Number(cache.get(attemptKey) || 0);
+  if (attempts >= 8) return err('Terlalu banyak percobaan login. Coba kembali 15 menit lagi.');
+
+  let entry;
+  try {
+    entry = findUserByUsername_(username);
+  } catch (e) {
+    Logger.log('loginRhsUser_: ' + e);
+    return err('Data akun belum dapat dibaca. Hubungi Admin.');
+  }
+
+  const c = entry && entry.info.columns;
+  const valid = !!entry &&
+    String(entry.row[c.pin] == null ? '' : entry.row[c.pin]).trim() === pin &&
+    ['Admin', 'Guru'].includes(String(entry.row[c.role] || '').trim());
+
+  if (!valid) {
+    cache.put(attemptKey, String(attempts + 1), 900);
+    return err('Username atau PIN tidak sesuai.');
+  }
+
+  cache.remove(attemptKey);
+  const profile = profileFromUserRow_(entry);
+  const sessionToken = createRhsSession_(profile);
+  return ok({
+    username: profile.username,
+    role: profile.role,
+    halaqah: profile.halaqah,
+    sessionToken: sessionToken,
+    expiresIn: RHS_SESSION_TTL_SECONDS
+  });
+}
+
+function validateRhsSession_(payload) {
+  const profile = getRhsSession_(payload);
+  if (!profile) return err('Sesi login berakhir. Silakan masuk kembali.', { code: 'AUTH_REQUIRED' });
+  return ok(profile);
+}
+
+function logoutRhsUser_(payload) {
+  const token = String(payload && payload.sessionToken || '').trim();
+  if (token) CacheService.getScriptCache().remove('rhs_session_' + token);
+  return ok({});
+}
+
+function isAdminUser_(profile) {
+  return !!profile && profile.role === 'Admin';
+}
+
+function ensureAdminUser_(profile) {
+  if (!isAdminUser_(profile)) return err('Akses hanya untuk Admin.', { code: 'FORBIDDEN' });
+  return null;
+}
+
+function isSameHalaqah_(a, b) {
+  return authNorm_(a) !== '' && authNorm_(a) === authNorm_(b);
+}
+
+function getMasterSantriById_(id) {
+  const key = String(id || '').trim();
+  if (!key) return null;
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_SANTRI);
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  const rows = sheet.getDataRange().getValues().slice(1)
+    .filter(r => String(r[0] || '').trim() === key);
+  if (rows.length !== 1) return null;
+  return {
+    id: String(rows[0][0] || ''),
+    nama: String(rows[0][1] || ''),
+    kelas: String(rows[0][2] || ''),
+    halaqah: String(rows[0][3] || ''),
+    status: String(rows[0][5] || '')
+  };
+}
+
+function authorizeStudentPayload_(payload, profile) {
+  if (isAdminUser_(profile)) return { isOk: true, student: null };
+  const assigned = String(profile && profile.halaqah || '').trim();
+  if (!assigned) return err('Akun Guru belum memiliki penugasan Halaqah.', { code: 'FORBIDDEN' });
+
+  let student = getMasterSantriById_(payload && (payload.santri_id || payload.santriId));
+  if (!student) {
+    const nameKey = authNorm_(payload && payload.nama_santri);
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_SANTRI);
+    if (sheet && sheet.getLastRow() > 1) {
+      const matches = sheet.getDataRange().getValues().slice(1).filter(r =>
+        authNorm_(r[1]) === nameKey && authNorm_(r[5] || 'Aktif') === 'aktif'
+      );
+      if (matches.length === 1) {
+        student = {
+          id: String(matches[0][0] || ''), nama: String(matches[0][1] || ''),
+          kelas: String(matches[0][2] || ''), halaqah: String(matches[0][3] || ''),
+          status: String(matches[0][5] || '')
+        };
+      }
+    }
+  }
+  if (!student || authNorm_(student.status || 'Aktif') !== 'aktif' ||
+      !isSameHalaqah_(student.halaqah, assigned)) {
+    return err('Guru hanya dapat mencatat santri aktif pada Halaqah penugasannya.', { code: 'FORBIDDEN' });
+  }
+  return { isOk: true, student: student };
+}
+
+function authorizeExistingRecord_(recordRow, idColumn, profile) {
+  if (isAdminUser_(profile)) return true;
+  const assigned = String(profile && profile.halaqah || '').trim();
+  if (!assigned) return false;
+  if (isSameHalaqah_(recordRow[3], assigned)) return true;
+  if (idColumn) {
+    const student = getMasterSantriById_(recordRow[idColumn - 1]);
+    return !!student && isSameHalaqah_(student.halaqah, assigned);
+  }
+  return false;
+}
+
+function getDataForProfile_(profile) {
+  const records = getData();
+  if (isAdminUser_(profile)) return records;
+  const md = getMasterData();
+  if (!md.isOk) return [];
+  const allowedIds = new Set((md.santri || [])
+    .filter(s => isSameHalaqah_(s.halaqah, profile.halaqah))
+    .map(s => String(s.id)));
+  return records.filter(r =>
+    (r.santri_id && allowedIds.has(String(r.santri_id))) ||
+    (!r.santri_id && isSameHalaqah_(r.halaqah, profile.halaqah))
+  );
+}
+
+function getMasterDataForProfile_(profile) {
+  const result = getMasterData();
+  if (!result.isOk || isAdminUser_(profile)) return result;
+  return ok({
+    santri: (result.santri || []).filter(s => isSameHalaqah_(s.halaqah, profile.halaqah)),
+    halaqah: (result.halaqah || []).filter(h => isSameHalaqah_(h.nama, profile.halaqah))
+  });
+}
+
+function getUsersForAdmin_() {
+  const info = userSheetInfo_();
+  if (!info) return ok({ users: [] });
+  const c = info.columns;
+  const users = info.values.slice(1).filter(r => String(r[c.username] || '').trim()).map(r => ({
+    username: String(r[c.username] || ''),
+    role: String(r[c.role] || ''),
+    halaqah: String(r[c.reference] || '')
+  }));
+  return ok({ users: users });
+}
+
+function createUserForAdmin_(payload, profile) {
+  const username = String(payload.username || '').trim();
+  const pin = String(payload.pin || '').trim();
+  const role = String(payload.role || '').trim();
+  const halaqah = role === 'Guru' ? String(payload.halaqah || '').trim() : 'Semua';
+  if (!username || !pin || !['Admin', 'Guru'].includes(role)) return err('Username, PIN, dan Role wajib diisi.');
+  if (role === 'Guru' && !halaqah) return err('Pilih Halaqah untuk akun Guru.');
+  const info = userSheetInfo_();
+  if (!info) return err('Sheet Users tidak ditemukan atau belum berisi akun.');
+  if (findUserByUsername_(username)) return err('Username sudah digunakan.');
+  const row = Array(info.values[0].length).fill('');
+  row[info.columns.username] = username;
+  row[info.columns.pin] = pin;
+  row[info.columns.role] = role;
+  row[info.columns.reference] = halaqah;
+  info.sheet.appendRow(row);
+  return ok({ username: username });
+}
+
+function updateUserForAdmin_(payload, profile) {
+  const oldUsername = String(payload.oldUsername || '').trim();
+  const username = String(payload.username || '').trim();
+  const pin = String(payload.pin || '').trim();
+  const role = String(payload.role || '').trim();
+  const halaqah = role === 'Guru' ? String(payload.halaqah || '').trim() : 'Semua';
+  if (!oldUsername || !username || !['Admin', 'Guru'].includes(role)) return err('Data akun tidak lengkap.');
+  if (role === 'Guru' && !halaqah) return err('Pilih Halaqah untuk akun Guru.');
+  const entry = findUserByUsername_(oldUsername);
+  if (!entry) return err('Akun yang akan diubah tidak ditemukan atau duplikat.');
+  const duplicate = findUserByUsername_(username);
+  if (duplicate && duplicate.rowIndex !== entry.rowIndex) return err('Username sudah digunakan.');
+  const c = entry.info.columns;
+  entry.info.sheet.getRange(entry.rowIndex, c.username + 1).setValue(username);
+  if (pin) entry.info.sheet.getRange(entry.rowIndex, c.pin + 1).setValue(pin);
+  entry.info.sheet.getRange(entry.rowIndex, c.role + 1).setValue(role);
+  entry.info.sheet.getRange(entry.rowIndex, c.reference + 1).setValue(halaqah);
+  if (authNorm_(oldUsername) === authNorm_(profile.username)) {
+    CacheService.getScriptCache().removeAll([]); // existing sessions will revalidate on expiry
+  }
+  return ok({ username: username });
+}
+
+function deleteUserForAdmin_(payload, profile) {
+  const username = String(payload.username || '').trim();
+  if (!username) return err('Username wajib diisi.');
+  if (authNorm_(username) === authNorm_(profile.username)) return err('Akun yang sedang digunakan tidak dapat dihapus.');
+  const entry = findUserByUsername_(username);
+  if (!entry) return err('Akun tidak ditemukan atau username duplikat.');
+  const c = entry.info.columns;
+  const isAdmin = String(entry.row[c.role] || '') === 'Admin';
+  if (isAdmin) {
+    const admins = entry.info.values.slice(1).filter(r => String(r[c.role] || '') === 'Admin');
+    if (admins.length <= 1) return err('Akun Admin terakhir tidak dapat dihapus.');
+  }
+  entry.info.sheet.deleteRow(entry.rowIndex);
+  return ok({});
+}
+
+function getAuditLogsForAdmin_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_AUDIT_LOG);
+  if (!sheet || sheet.getLastRow() < 2) return ok({ logs: [] });
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(authNorm_);
+  const find = (...names) => {
+    for (let i = 0; i < names.length; i++) {
+      const idx = headers.indexOf(authNorm_(names[i]));
+      if (idx >= 0) return idx;
+    }
+    return -1;
+  };
+  const iTimestamp = find('Timestamp', 'Tanggal', 'Waktu');
+  const iUser = find('User', 'Username', 'Pengguna');
+  const iAction = find('Action', 'Aksi');
+  const iDetails = find('Details', 'Detail', 'Keterangan');
+  const logs = values.slice(1).map(r => ({
+    timestamp: iTimestamp >= 0 ? r[iTimestamp] : '',
+    user: iUser >= 0 ? String(r[iUser] || '') : '',
+    action: iAction >= 0 ? String(r[iAction] || '') : '',
+    details: iDetails >= 0 ? String(r[iDetails] || '') : ''
+  })).filter(r => r.timestamp || r.user || r.action || r.details).reverse().slice(0, 500);
+  return ok({ logs: logs });
+}
+
+// ============================================================
 // API ROUTER
 // ============================================================
 function routeApi(action, payload) {
   try {
-    switch (action) {
-      case 'ping':
-        return ok({ message: 'pong', ts: new Date().toISOString() });
+    payload = payload || {};
+    if (action === 'ping') return ok({ message: 'pong', ts: new Date().toISOString() });
+    if (action === 'login') return loginRhsUser_(payload);
+    if (action === 'validateSession') return validateRhsSession_(payload);
+    if (action === 'logout') return logoutRhsUser_(payload);
 
+    const profile = getRhsSession_(payload);
+    if (!profile) return err('Sesi login berakhir. Silakan masuk kembali.', { code: 'AUTH_REQUIRED' });
+
+    switch (action) {
       case 'getAll': {
-        const md = getMasterData();
+        const md = getMasterDataForProfile_(profile);
         if (!md.isOk) return err(md.message || 'Gagal baca master');
         return ok({
-          records: getData(),
+          records: getDataForProfile_(profile),
           masterSantri: md.santri || [],
           masterHalaqah: md.halaqah || []
         });
       }
 
-      case 'getData':       return ok({ records: getData() });
-      case 'getMasterData': return getMasterData();
+      case 'getData':
+        return ok({ records: getDataForProfile_(profile) });
+      case 'getMasterData':
+        return getMasterDataForProfile_(profile);
 
-      case 'createRecord':          return wrap(createRecord(payload));
-      case 'updateRecord':          return wrap(updateRecord(payload));
-      case 'deleteRecord':          return wrap(deleteRecord(payload));
-      case 'processBulkAttendance': return wrap(processBulkAttendance(payload));
+      case 'createRecord': {
+        const allowed = authorizeStudentPayload_(payload, profile);
+        if (!allowed.isOk) return allowed;
+        if (allowed.student) payload = Object.assign({}, payload, {
+          santri_id: allowed.student.id, nama_santri: allowed.student.nama,
+          kelas: allowed.student.kelas, halaqah: allowed.student.halaqah
+        });
+        return wrap(createRecord(payload));
+      }
+      case 'updateRecord': {
+        const sheet = getDbSheet();
+        const rows = sheet.getDataRange().getValues();
+        const idColumn = getSantriIdColumn_(sheet);
+        const existing = rows.slice(1).find(r => String(r[0]) === String(payload.__backendId));
+        if (!existing || !authorizeExistingRecord_(existing, idColumn, profile)) {
+          return err('Catatan tidak ditemukan atau tidak dapat diakses.', { code: 'FORBIDDEN' });
+        }
+        if (!isAdminUser_(profile)) {
+          const allowed = authorizeStudentPayload_(payload, profile);
+          if (!allowed.isOk) return allowed;
+          payload = Object.assign({}, payload, {
+            santri_id: allowed.student.id, nama_santri: allowed.student.nama,
+            kelas: allowed.student.kelas, halaqah: allowed.student.halaqah
+          });
+        }
+        return wrap(updateRecord(payload));
+      }
+      case 'deleteRecord': {
+        const sheet = getDbSheet();
+        const rows = sheet.getDataRange().getValues();
+        const idColumn = getSantriIdColumn_(sheet);
+        const existing = rows.slice(1).find(r => String(r[0]) === String(payload.__backendId));
+        if (!existing || !authorizeExistingRecord_(existing, idColumn, profile)) {
+          return err('Catatan tidak ditemukan atau tidak dapat diakses.', { code: 'FORBIDDEN' });
+        }
+        return wrap(deleteRecord(payload));
+      }
+      case 'processBulkAttendance': {
+        const attendances = Array.isArray(payload) ? payload : [];
+        for (let i = 0; i < attendances.length; i++) {
+          const allowed = authorizeStudentPayload_(attendances[i], profile);
+          if (!allowed.isOk) return allowed;
+          if (allowed.student) Object.assign(attendances[i], {
+            santri_id: allowed.student.id, nama_santri: allowed.student.nama,
+            kelas: allowed.student.kelas, halaqah: allowed.student.halaqah
+          });
+        }
+        return wrap(processBulkAttendance(attendances));
+      }
 
-      case 'createSantri':  return wrap(createSantri(payload));
-      case 'updateSantri':  return wrap(updateSantri(payload));
-      case 'deleteSantri':  return wrap(deleteSantri(payload));
+      case 'createSantri':
+      case 'updateSantri':
+      case 'deleteSantri':
+      case 'createHalaqah':
+      case 'updateHalaqah':
+      case 'deleteHalaqah':
+      case 'mutateSantriBulk': {
+        const denied = ensureAdminUser_(profile);
+        if (denied) return denied;
+        if (action === 'createSantri') return wrap(createSantri(payload));
+        if (action === 'updateSantri') return wrap(updateSantri(payload));
+        if (action === 'deleteSantri') return wrap(deleteSantri(payload));
+        if (action === 'createHalaqah') return wrap(createHalaqah(payload));
+        if (action === 'updateHalaqah') return wrap(updateHalaqah(payload));
+        if (action === 'deleteHalaqah') return wrap(deleteHalaqah(payload));
+        return mutateSantriBulk(payload);
+      }
 
-      case 'createHalaqah': return wrap(createHalaqah(payload));
-      case 'updateHalaqah': return wrap(updateHalaqah(payload));
-      case 'deleteHalaqah': return wrap(deleteHalaqah(payload));
-
-      case 'mutateSantriBulk': return mutateSantriBulk(payload);
-      case 'getRiwayatSetoran': return getRiwayatSetoran(payload);
+      case 'getUsers': {
+        const denied = ensureAdminUser_(profile);
+        return denied || getUsersForAdmin_();
+      }
+      case 'createUser': {
+        const denied = ensureAdminUser_(profile);
+        return denied || createUserForAdmin_(payload, profile);
+      }
+      case 'updateUser': {
+        const denied = ensureAdminUser_(profile);
+        return denied || updateUserForAdmin_(payload, profile);
+      }
+      case 'deleteUser': {
+        const denied = ensureAdminUser_(profile);
+        return denied || deleteUserForAdmin_(payload, profile);
+      }
+      case 'getAuditLogs': {
+        const denied = ensureAdminUser_(profile);
+        return denied || getAuditLogsForAdmin_();
+      }
+      case 'getRiwayatSetoran': {
+        if (!isAdminUser_(profile)) {
+          const allowed = authorizeStudentPayload_({
+            santri_id: payload.santriId || payload.santri_id,
+            nama_santri: payload.santriNama
+          }, profile);
+          if (!allowed.isOk) return allowed;
+        }
+        return getRiwayatSetoran(payload);
+      }
 
       default:
         return err('Unknown action: ' + action);
