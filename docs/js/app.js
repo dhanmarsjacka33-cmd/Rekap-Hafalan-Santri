@@ -279,10 +279,14 @@ function applyRole() {
     
     setTimeout(() => {
       const selH = byId("f-halaqah");
-      if(selH) selH.value = window.currentUser.halaqah;
-      if(selH) selH.disabled = true;
-      if (!String(window.currentUser.halaqah || "").trim() && typeof showToast === "function") {
-        showToast("Akun Guru belum memiliki penugasan Halaqah. Hubungi Admin.", true);
+      if (selH) {
+        selH.disabled = false;
+        if ([...selH.options].some(option => option.value === window.currentUser.halaqah)) {
+          selH.value = window.currentUser.halaqah;
+        }
+      }
+      if (!halaqahList().length && typeof showToast === "function") {
+        showToast("Akun Guru belum memiliki penugasan Halaqah aktif. Hubungi Admin.", true);
       }
       populateReportHalaqahFilter();
       populateClassFilters();
@@ -369,7 +373,7 @@ function switchRaporTab(tab) {
       else btn.className = "px-4 py-2 rounded-lg text-xs md:text-sm font-bold text-stone-500 hover:text-stone-700 transition-all";
     }
   });
-  if (tab === 'lap-3') { populateAdminFilters(); renderAdminStudents(); renderAdminClasses(); renderAdminUsers(); }
+  if (tab === 'lap-3') { populateAdminFilters(); renderAdminStudents(); renderAdminClasses(); renderAdminUsers(); renderTeacherAccess(); }
   if (tab === 'lap-4') { renderAuditLog(); }
 }
 
@@ -1148,6 +1152,96 @@ function renderAdminUsers() {
     }).catch(e => { list.innerHTML = '<tr><td colspan="6" class="text-center text-rose-500 py-4">Gagal memuat data.</td></tr>'; });
 }
 
+async function renderTeacherAccess() {
+  const list = byId("teacher-access-list");
+  const userSelect = byId("teacher-access-user");
+  const hallSelect = byId("teacher-access-halaqah");
+  const expiryInput = byId("teacher-access-expiry");
+  if (!list || !userSelect || !hallSelect) return;
+
+  try {
+    const [userResult, accessResult] = await Promise.all([
+      window.dataSdk.getUsers(),
+      window.dataSdk.getTeacherAccess()
+    ]);
+    if (!userResult.isOk || !accessResult.isOk) {
+      throw new Error((userResult && userResult.message) || (accessResult && accessResult.message) || "Gagal memuat akses.");
+    }
+
+    const currentUser = userSelect.value;
+    clearSelect(userSelect, "Pilih Guru");
+    (userResult.users || []).filter(user => user.role === "Guru")
+      .sort((a, b) => a.username.localeCompare(b.username, "id"))
+      .forEach(user => option(userSelect, user.username, user.username + " · " + (user.halaqah || "Belum ditugaskan")));
+    if ([...userSelect.options].some(opt => opt.value === currentUser)) userSelect.value = currentUser;
+
+    const currentHall = hallSelect.value;
+    clearSelect(hallSelect, "Pilih Halaqah Tujuan");
+    halaqahList().forEach(hall => option(hallSelect, hall.nama, hall.nama + " · " + hall.guru));
+    if ([...hallSelect.options].some(opt => opt.value === currentHall)) hallSelect.value = currentHall;
+
+    if (expiryInput && !expiryInput.value) {
+      const defaultExpiry = new Date();
+      defaultExpiry.setDate(defaultExpiry.getDate() + 7);
+      expiryInput.value = [
+        defaultExpiry.getFullYear(),
+        String(defaultExpiry.getMonth() + 1).padStart(2, "0"),
+        String(defaultExpiry.getDate()).padStart(2, "0")
+      ].join("-");
+      expiryInput.min = todayKey();
+    }
+
+    list.innerHTML = "";
+    const grants = accessResult.grants || [];
+    if (!grants.length) {
+      list.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-stone-500">Belum ada akses pengganti yang dicatat.</td></tr>';
+      return;
+    }
+    grants.forEach(grant => {
+      const tr = document.createElement("tr");
+      tr.className = "border-b border-stone-100";
+      const cells = [
+        grant.username,
+        grant.halaqah,
+        grant.expiresAt ? new Date(grant.expiresAt).toLocaleString("id-ID") : "-",
+        grant.status
+      ];
+      cells.forEach((value, index) => {
+        const td = document.createElement("td");
+        td.className = "px-3 py-2 text-sm " + (index === 3
+          ? (grant.status === "Aktif" ? "font-semibold text-emerald-700" : "text-stone-500")
+          : "text-stone-700");
+        td.textContent = value || "-";
+        tr.appendChild(td);
+      });
+      const actionCell = document.createElement("td");
+      actionCell.className = "px-3 py-2 text-right";
+      if (grant.status === "Aktif") {
+        const revoke = document.createElement("button");
+        revoke.type = "button";
+        revoke.className = "btn-outline text-xs px-3 py-2 text-rose-700 border-rose-200";
+        revoke.textContent = "Cabut Akses";
+        revoke.addEventListener("click", async () => {
+          if (!confirm("Cabut akses sementara " + grant.username + " ke " + grant.halaqah + "?")) return;
+          revoke.disabled = true;
+          const result = await window.dataSdk.revokeTeacherAccess({ id: grant.id });
+          if (result.isOk) showToast("Akses sementara berhasil dicabut.");
+          else showToast(result.message || "Gagal mencabut akses.", true);
+          await renderTeacherAccess();
+        });
+        actionCell.appendChild(revoke);
+      } else {
+        actionCell.textContent = "-";
+      }
+      tr.appendChild(actionCell);
+      list.appendChild(tr);
+    });
+  } catch (error) {
+    list.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-rose-600">Gagal memuat akses sementara: ' +
+      esc(error.message || error) + '</td></tr>';
+  }
+}
+
 async function renderAuditLog() {
     const list = byId("audit-log-list"); if (!list) return;
     list.innerHTML = '<tr><td colspan="4" class="text-center py-4">Memuat data...</td></tr>';
@@ -1299,6 +1393,7 @@ function renderAll() {
       renderAdminStudents();
       renderAdminClasses();
       renderAdminUsers();
+      renderTeacherAccess();
     } else if (visible("lap-4")) {
       renderAuditLog();
     }
@@ -1382,6 +1477,44 @@ window.deleteUserAdmin = async function(username, btn) {
 };
 
 if (byId("add-user-admin")) byId("add-user-admin").addEventListener("click", () => window.openUserModal());
+if (byId("teacher-access-grant")) byId("teacher-access-grant").addEventListener("click", async () => {
+  const username = byId("teacher-access-user").value;
+  const halaqah = byId("teacher-access-halaqah").value;
+  const expiryDate = byId("teacher-access-expiry").value;
+  const message = byId("teacher-access-message");
+  const button = byId("teacher-access-grant");
+  if (!username || !halaqah || !expiryDate) {
+    if (message) message.textContent = "Pilih akun Guru, Halaqah, dan tanggal berakhir.";
+    showToast("Lengkapi akun, Halaqah, dan tanggal berakhir.", true);
+    return;
+  }
+  const expiresAt = new Date(expiryDate + "T23:59:59");
+  if (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()) {
+    showToast("Tanggal berakhir harus lebih dari hari ini.", true);
+    return;
+  }
+  if (!confirm("Berikan akses sementara kepada " + username + " untuk " + halaqah +
+      " sampai " + expiresAt.toLocaleDateString("id-ID") + "?")) return;
+  button.disabled = true;
+  button.textContent = "Menyimpan...";
+  try {
+    const result = await window.dataSdk.grantTeacherAccess({
+      username: username, halaqah: halaqah, expiresAt: expiresAt.toISOString()
+    });
+    if (result.isOk) {
+      showToast("Akses pengganti berhasil diberikan.");
+      if (message) message.textContent = "Akses berlaku sampai " + expiresAt.toLocaleString("id-ID") + ".";
+      await renderTeacherAccess();
+    } else {
+      showToast(result.message || "Gagal memberikan akses.", true);
+    }
+  } catch (error) {
+    showToast(error.message || "Koneksi gagal.", true);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Berikan Akses";
+  }
+});
 if (byId("close-user-modal")) byId("close-user-modal").addEventListener("click", () => { byId("user-modal").classList.add("hidden"); byId("user-form").reset(); });
 
 if (byId("user-form")) byId("user-form").addEventListener("submit", async e => {
