@@ -334,8 +334,18 @@ navBtns.forEach(btn => {
     syncNav(targetView);
     
     if (targetView === 'view-agenda' && fullCalendarInstance) setTimeout(() => fullCalendarInstance.render(), 150);
-    if (targetView === 'view-input' && typeof window.renderInputCepat === 'function') setTimeout(window.renderInputCepat, 100);
+    if (targetView === 'view-input') {
+      setTimeout(() => {
+        if (byId("fast-mode-container") && !byId("fast-mode-container").classList.contains("hidden")) {
+          if (typeof window.renderInputCepat === "function") window.renderInputCepat();
+        } else {
+          renderRoster();
+        }
+      }, 100);
+    }
     if (targetView === 'view-laporan') switchRaporTab('lap-1');
+    if (targetView === 'view-dashboard') renderAll();
+    if (targetView === 'view-guru') renderTeacherActivity();
     window.scrollTo(0, 0);
   });
 });
@@ -373,6 +383,8 @@ function switchRaporTab(tab) {
       else btn.className = "px-4 py-2 rounded-lg text-xs md:text-sm font-bold text-stone-500 hover:text-stone-700 transition-all";
     }
   });
+  if (tab === 'lap-1') { renderRekapBulanan(); renderRekapUjianGlobal(); }
+  if (tab === 'lap-2') { renderHistory(); renderMutasi(); }
   if (tab === 'lap-3') { populateAdminFilters(); renderAdminStudents(); renderAdminClasses(); renderAdminUsers(); renderTeacherAccess(); }
   if (tab === 'lap-4') { renderAuditLog(); }
 }
@@ -1558,8 +1570,45 @@ if (byId("import-form")) byId("import-form").addEventListener("submit", async e 
     reader.readAsText(file);
 });
 
-if (byId("btn-hadir-semua")) byId("btn-hadir-semua").addEventListener("click", async function() { const students = filteredStudents(); if (students.length === 0) return alert("Tidak ada santri."); if (!confirm("Tandai HADIR semua santri di daftar ini?")) return; const btn = this; const orig = btn.innerHTML; btn.innerHTML = `<i data-lucide="loader-2" class="animate-spin" style="width:16px;height:16px"></i> Proses...`; btn.disabled = true; const isoDate = getIsoForDate(getActiveDate()); const payloads = students.map(s => ({ santri_id: s.id, nama_santri: s.nama, kelas: s.kelas, halaqah: getHalaqahName(s), tanggal: isoDate, tipe: "kehadiran", kehadiran: "Hadir", user: window.currentUser.username })); const result = await window.dataSdk.bulkAttendance(payloads); btn.innerHTML = orig; btn.disabled = false; if (window.lucide) lucide.createIcons(); showToast(result.message || "Selesai", !result.isOk); });
-if (byId("btn-alfa-semua")) byId("btn-alfa-semua").addEventListener("click", async function() { const students = filteredStudents(); if (students.length === 0) return alert("Tidak ada santri."); if (!confirm("Tandai ALFA semua santri di daftar ini?")) return; const btn = this; const orig = btn.innerHTML; btn.innerHTML = `<i data-lucide="loader-2" class="animate-spin" style="width:16px;height:16px"></i> Proses...`; btn.disabled = true; const isoDate = getIsoForDate(getActiveDate()); const payloads = students.map(s => ({ santri_id: s.id, nama_santri: s.nama, kelas: s.kelas, halaqah: getHalaqahName(s), tanggal: isoDate, tipe: "kehadiran", kehadiran: "Alfa", user: window.currentUser.username })); const result = await window.dataSdk.bulkAttendance(payloads); btn.innerHTML = orig; btn.disabled = false; if (window.lucide) lucide.createIcons(); showToast(result.message || "Selesai", !result.isOk); });
+async function applyBulkAttendanceStatus_(status, button) {
+  const students = filteredStudents();
+  if (!students.length) {
+    showToast("Tidak ada santri pada filter yang dipilih.", true);
+    return;
+  }
+  const date = getActiveDate();
+  const hallLabel = byId("f-halaqah").value || "semua Halaqah yang diizinkan";
+  if (!confirm("Tandai " + students.length + " santri sebagai " + status +
+      " pada " + hallLabel + " untuk tanggal " + date + "?")) return;
+
+  const original = button.innerHTML;
+  button.disabled = true;
+  button.innerHTML = '<i data-lucide="loader-2" class="animate-spin" style="width:16px;height:16px"></i> Menyimpan...';
+  if (window.lucide) lucide.createIcons();
+  try {
+    const isoDate = getIsoForDate(date);
+    const payloads = students.map(student => ({
+      santri_id: student.id, nama_santri: student.nama, kelas: student.kelas,
+      halaqah: getHalaqahName(student), tanggal: isoDate,
+      tipe: "kehadiran", kehadiran: status
+    }));
+    const result = await window.dataSdk.bulkAttendance(payloads);
+    if (result.isOk) showToast(result.message || status + " tersimpan untuk " + students.length + " santri.");
+    else showToast(result.message || "Presensi massal gagal disimpan.", true);
+  } catch (error) {
+    showToast(error.message || "Koneksi gagal saat menyimpan presensi.", true);
+  } finally {
+    button.disabled = false;
+    button.innerHTML = original;
+    if (window.lucide) lucide.createIcons();
+  }
+}
+if (byId("btn-hadir-semua")) byId("btn-hadir-semua").addEventListener("click", function() {
+  applyBulkAttendanceStatus_("Hadir", this);
+});
+if (byId("btn-alfa-semua")) byId("btn-alfa-semua").addEventListener("click", function() {
+  applyBulkAttendanceStatus_("Alfa", this);
+});
 if (byId("add-student-btn")) byId("add-student-btn").addEventListener("click", () => openProfileModal("student"));
 if (byId("add-student-btn-mobile")) byId("add-student-btn-mobile").addEventListener("click", () => openProfileModal("student"));
 if (byId("add-teacher-btn")) byId("add-teacher-btn").addEventListener("click", () => openProfileModal("teacher"));
