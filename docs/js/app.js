@@ -1983,7 +1983,9 @@ function applyBulkAttendanceStatus_(status, button) {
     if (current === status) return;
     stageAttendanceDraft_(student, status, date, current);
     const row = Array.from(document.querySelectorAll('#roster-list tr')).find(item =>
-      item.querySelector('.row-name')?.textContent === student.nama
+      student.id
+        ? item.dataset.studentId === String(student.id)
+        : item.querySelector('.row-name')?.textContent === student.nama
     );
     if (row) {
       const select = row.querySelector('.row-attendance');
