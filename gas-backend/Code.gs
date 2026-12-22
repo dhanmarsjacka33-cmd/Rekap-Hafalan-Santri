@@ -36,15 +36,15 @@ const SH_TEACHER_ACCESS = 'Teacher_Access';
 // WEB APP ENTRY
 // ============================================================
 function doGet(e) {
-  // Mode API via query string ?action=xxx (untuk testing & fallback)
+  // GET publik hanya menyediakan ping diagnostik. Login dan seluruh operasi
+  // data harus memakai POST agar PIN/token tidak tersimpan di URL browser.
   if (e && e.parameter && e.parameter.action) {
-    try {
-      const payload = e.parameter.payload ? JSON.parse(e.parameter.payload) : {};
-      return jsonResponse(routeApi(e.parameter.action, payload));
-    } catch (errObj) {
-      Logger.log('doGet API error: ' + errObj);
-      return jsonResponse(err(errObj.toString()));
+    if (String(e.parameter.action) !== 'ping') {
+      return jsonResponse(err('Endpoint data wajib dipanggil melalui POST dengan sesi autentikasi.', {
+        code: 'METHOD_NOT_ALLOWED'
+      }));
     }
+    return jsonResponse(routeApi('ping', {}, ''));
   }
 
   // Fallback: serve HTML lama jika Index.html masih ada
