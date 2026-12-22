@@ -550,6 +550,22 @@
           <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5"><div><h2 class="text-xl font-bold">Manajemen Akun Guru/Admin</h2><p class="text-stone-500 text-sm mt-1">Kelola akses login untuk guru dan admin.</p></div><button id="add-user-admin" type="button" class="canva-button rounded-lg px-4 py-2.5 font-semibold inline-flex gap-2 items-center justify-center"><i data-lucide="user-plus" style="width:17px;height:17px"></i> Tambah Akun</button></div>
           <div class="overflow-x-auto rounded-xl border border-[#e4dccb]"><table class="w-full min-w-[640px] text-sm text-left"><thead class="bg-[#f3eee2] text-[#4a4436]"><tr><th class="px-3 py-2 text-center font-semibold border-r border-[#e4dccb] w-12">No</th><th class="px-4 py-2 font-semibold border-r border-[#e4dccb]">Username</th><th class="px-3 py-2 text-center font-semibold border-r border-[#e4dccb]">PIN</th><th class="px-3 py-2 text-center font-semibold border-r border-[#e4dccb]">Role</th><th class="px-3 py-2 text-center font-semibold border-r border-[#e4dccb]">Halaqah</th><th class="px-4 py-2 text-right font-semibold">Aksi</th></tr></thead><tbody id="admin-user-list" class="bg-white"></tbody></table></div>
         </section>
+        <section class="canva-card rounded-2xl p-5 shadow-sm">
+          <div class="mb-4"><h2 class="text-xl font-bold">Akses Guru Pengganti</h2><p class="text-sm text-stone-500 mt-1">Berikan akses tambahan ke Halaqah tertentu untuk waktu terbatas. Akses berakhir otomatis dan dapat dicabut kapan saja (maksimal 30 hari).</p></div>
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+            <div><label class="block text-sm font-semibold mb-1" for="teacher-access-user">Akun Guru</label><select id="teacher-access-user" class="field-input"><option value="">Pilih Guru</option></select></div>
+            <div><label class="block text-sm font-semibold mb-1" for="teacher-access-halaqah">Halaqah Tujuan</label><select id="teacher-access-halaqah" class="field-input"><option value="">Pilih Halaqah</option></select></div>
+            <div><label class="block text-sm font-semibold mb-1" for="teacher-access-expiry">Berlaku sampai tanggal</label><input id="teacher-access-expiry" type="date" class="field-input"></div>
+            <button id="teacher-access-grant" type="button" class="btn-main w-full">Berikan Akses</button>
+          </div>
+          <p id="teacher-access-message" class="text-xs text-stone-500 mt-2">Akun Guru tetap memiliki Halaqah utama. Akses tambahan hanya berlaku sampai tanggal yang ditentukan.</p>
+          <div class="overflow-x-auto rounded-xl border border-[#e4dccb] mt-4">
+            <table class="w-full min-w-[560px] text-sm text-left">
+              <thead class="bg-[#f3eee2] text-[#4a4436]"><tr><th class="px-3 py-2">Username</th><th class="px-3 py-2">Halaqah</th><th class="px-3 py-2">Berlaku Sampai</th><th class="px-3 py-2">Status</th><th class="px-3 py-2 text-right">Aksi</th></tr></thead>
+              <tbody id="teacher-access-list" class="bg-white"><tr><td colspan="5" class="text-center py-4 text-stone-500">Memuat akses sementara...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
       </div>
 
       <div id="lap-4" class="space-y-6 hidden">
