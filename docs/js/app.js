@@ -833,6 +833,10 @@ function renderRoster() {
     node.querySelector(".row-name").textContent = student.nama;
     const todayRecords = dailyRecordsForStudent_(dailyIndex, student);
     const hasSetoran = todayRecords.some(r => r.tipe === "setoran_kehadiran");
+    if (hasSetoran && attendanceDrafts_.has(attendanceDraftKey_(student, targetDate))) {
+      attendanceDrafts_.delete(attendanceDraftKey_(student, targetDate));
+      persistAttendanceDrafts_();
+    }
     if (hasSetoran) node.querySelector(".row-setoran-badge").classList.remove("hidden");
     const recentExamDate = getRecentExamDate(student, recentExamData);
     const examBadge = node.querySelector(".row-ujian-badge");
