@@ -34,6 +34,37 @@ function buildQuickActivityIndex(records, targetDate) {
   return index;
 }
 
+let quickActivityCache = { records: null, length: -1, date: "", index: null };
+let quickNameCountCache = { master: null, counts: null };
+
+function getCachedQuickActivityIndex(records, targetDate) {
+  if (quickActivityCache.records === records &&
+      quickActivityCache.length === records.length &&
+      quickActivityCache.date === targetDate &&
+      quickActivityCache.index) {
+    return quickActivityCache.index;
+  }
+  const index = buildQuickActivityIndex(records, targetDate);
+  quickActivityCache = {
+    records: records, length: records.length, date: targetDate, index: index
+  };
+  return index;
+}
+
+function getCachedActiveNameCounts() {
+  const master = window.masterSantri || [];
+  if (quickNameCountCache.master === master && quickNameCountCache.counts) {
+    return quickNameCountCache.counts;
+  }
+  const counts = new Map();
+  studentList().forEach(student => {
+    const key = normalizeStudentKey(student.nama);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+  quickNameCountCache = { master: master, counts: counts };
+  return counts;
+}
+
 function quickStateForStudent(student, index, activeNameCounts) {
   const idKey = student && student.id ? 'id:' + String(student.id).trim() : '';
   const normalizedName = normalizeStudentKey(student && student.nama);
@@ -103,12 +134,9 @@ function renderInputCepat() {
 
   const targetDate = getActiveDate();
   const recentExamData = buildRecentExamMap(14);
-  const activityIndex = buildQuickActivityIndex(window.records || [], targetDate);
-  const activeNameCounts = new Map();
-  studentList().forEach(student => {
-    const key = normalizeStudentKey(student.nama);
-    activeNameCounts.set(key, (activeNameCounts.get(key) || 0) + 1);
-  });
+  const records = window.records || [];
+  const activityIndex = getCachedQuickActivityIndex(records, targetDate);
+  const activeNameCounts = getCachedActiveNameCounts();
   const students = filteredStudents().filter(student => {
     const name = String(student.nama || '').toLocaleLowerCase('id');
     if (searchQuery && !name.includes(searchQuery)) return false;
