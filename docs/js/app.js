@@ -982,7 +982,6 @@ function updateTipeUjianAdmin(record, tipeBaru, selectEl) {
 
 function renderRekapUjianGlobal() {
   const isGuru = !!(window.currentUser && window.currentUser.role === "Guru");
-  const assignedHall = isGuru ? assignedReportHalaqah() : "";
   const selectedHall = byId("rekap-ujian-halaqah") ? byId("rekap-ujian-halaqah").value : "";
   const h = selectedHall;
   const k = byId("rekap-ujian-kelas") ? byId("rekap-ujian-kelas").value : "";
