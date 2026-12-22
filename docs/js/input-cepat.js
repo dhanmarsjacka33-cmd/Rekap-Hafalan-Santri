@@ -122,7 +122,7 @@ function renderInputCepat() {
   pageStudents.forEach((student, index) => {
     const state = quickStateForStudent(student, activityIndex);
     const hasSetoran = state.hasSetoranToday;
-    const lastSetoran = state.lastSetoran;
+    let lastSetoran = state.lastSetoran;
     const attendance = hasSetoran ? 'Hadir' : (state.attendanceToday ? state.attendanceToday.kehadiran : '');
     const statusText = hasSetoran ? 'Sudah setor' :
       attendance === 'Alfa' ? 'Alfa' :
@@ -294,10 +294,18 @@ function renderInputCepat() {
         card.querySelector('.fm-baris').focus();
         return;
       }
-      if (tipe === 'Al-Quran' && (!ayat || Number(ayat) < 1)) {
-        ayatInp.classList.add('input-error');
-        ayatInp.focus();
-        return;
+      if (tipe === 'Al-Quran') {
+        const selectedRange = (JUZ_MAPPING[juz] || []).find(item => item[0] === surah);
+        const minAyat = selectedRange ? Number(selectedRange[1]) : 1;
+        const maxAyat = selectedRange ? Number(selectedRange[2]) : 0;
+        if (!ayat || Number(ayat) < minAyat || (maxAyat > 0 && Number(ayat) > maxAyat)) {
+          ayatInp.classList.add('input-error');
+          ayatInp.focus();
+          showToast(maxAyat > 0
+            ? 'Ayat harus berada pada rentang ' + minAyat + '–' + maxAyat + '.'
+            : 'Masukkan nomor ayat yang valid.', true);
+          return;
+        }
       }
 
       const payload = {
@@ -328,6 +336,7 @@ function renderInputCepat() {
           tanggal: getIsoForDate(targetDate)
         };
         window.records.push(savedRecord);
+        lastSetoran = savedRecord;
         card.classList.add('sudah-setor');
         const statusBadge = card.querySelector('.quick-status-badge');
         if (statusBadge) {
