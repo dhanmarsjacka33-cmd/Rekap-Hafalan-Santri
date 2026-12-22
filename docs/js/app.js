@@ -1262,9 +1262,29 @@ function renderLeaderboard() {
   if (window.lucide) lucide.createIcons();
 }
 
+let historyVisibleCount_ = 40;
 function renderHistory() {
   const h = byId("riwayat-filter-halaqah").value, k = byId("riwayat-filter-kelas").value, n = byId("riwayat-filter-nama").value; const allLogs = (window.records || []).filter(r => r.tipe === "setoran_kehadiran" || r.tipe === "kehadiran" || r.tipe === "ujian_semester"); const filtered = allLogs.filter(r => (!h || r.halaqah === h) && (!k || r.kelas === k) && (!n || r.nama_santri === n)).sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)); const list = byId("riwayat-list"); list.innerHTML = ""; byId("riwayat-empty").classList.toggle("hidden", filtered.length > 0);
-  filtered.slice(0, 40).forEach(record => { const node = byId("history-row-template").content.cloneNode(true); node.querySelector(".history-name").textContent = record.nama_santri; const badge = node.querySelector(".history-badge"); const evNode = node.querySelector(".history-evaluation"); if (record.tipe === "setoran_kehadiran") { const cat = parseCat(record.evaluasi); const note = cleanEv(record.evaluasi); node.querySelector(".history-detail").textContent = `${record.halaqah} · Kls ${record.kelas} · Juz ${record.juz} · ${record.surah} : ${record.ayat} · ${record.jumlah_baris} baris`; if (note) { evNode.textContent = `Catatan: ${note}`; evNode.classList.remove("hidden"); } badge.textContent = cat; badge.style.cssText = cat === "Sabaq" ? "background:#dcefe3;color:#17633e" : cat === "Sabqi" ? "background:#fef3c7;color:#b45309" : "background:#e0e7ff;color:#3730a3"; } else if (record.tipe === "ujian_semester") { node.querySelector(".history-detail").textContent = `${record.halaqah} · Kls ${record.kelas} · ${record.surah}`; evNode.textContent = `${record.evaluasi} · Avg: ${record.ayat}`; evNode.classList.remove("hidden"); badge.textContent = record.status; badge.style.cssText = record.status.includes("Jayyid") || record.status === "Mumtaaz" ? "background:#fef3c7;color:#b45309" : "background:#fee2e2;color:#991b1b"; } else { node.querySelector(".history-detail").textContent = `${record.halaqah} · Kls ${record.kelas} · Presensi Harian`; badge.textContent = record.kehadiran; badge.style.cssText = record.kehadiran === "Hadir" ? "background:#dcefe3;color:#17633e" : record.kehadiran === "Izin" ? "background:#fff0cb;color:#8a6310" : "background:#f9ddda;color:#9c352a"; } node.querySelector(".history-date").textContent = new Date(record.tanggal).toLocaleDateString("id-ID", {day: "numeric", month: "short", year: "numeric"}); node.querySelector(".delete-record").addEventListener("click", e => deleteActivity(record, e.currentTarget)); list.appendChild(node); });
+  filtered.slice(0, historyVisibleCount_).forEach(record => { const node = byId("history-row-template").content.cloneNode(true); node.querySelector(".history-name").textContent = record.nama_santri; const badge = node.querySelector(".history-badge"); const evNode = node.querySelector(".history-evaluation"); if (record.tipe === "setoran_kehadiran") { const cat = parseCat(record.evaluasi); const note = cleanEv(record.evaluasi); node.querySelector(".history-detail").textContent = `${record.halaqah} · Kls ${record.kelas} · Juz ${record.juz} · ${record.surah} : ${record.ayat} · ${record.jumlah_baris} baris`; if (note) { evNode.textContent = `Catatan: ${note}`; evNode.classList.remove("hidden"); } badge.textContent = cat; badge.style.cssText = cat === "Sabaq" ? "background:#dcefe3;color:#17633e" : cat === "Sabqi" ? "background:#fef3c7;color:#b45309" : "background:#e0e7ff;color:#3730a3"; } else if (record.tipe === "ujian_semester") { node.querySelector(".history-detail").textContent = `${record.halaqah} · Kls ${record.kelas} · ${record.surah}`; evNode.textContent = `${record.evaluasi} · Avg: ${record.ayat}`; evNode.classList.remove("hidden"); badge.textContent = record.status; badge.style.cssText = record.status.includes("Jayyid") || record.status === "Mumtaaz" ? "background:#fef3c7;color:#b45309" : "background:#fee2e2;color:#991b1b"; } else { node.querySelector(".history-detail").textContent = `${record.halaqah} · Kls ${record.kelas} · Presensi Harian`; badge.textContent = record.kehadiran; badge.style.cssText = record.kehadiran === "Hadir" ? "background:#dcefe3;color:#17633e" : record.kehadiran === "Izin" ? "background:#fff0cb;color:#8a6310" : "background:#f9ddda;color:#9c352a"; } node.querySelector(".history-date").textContent = new Date(record.tanggal).toLocaleDateString("id-ID", {day: "numeric", month: "short", year: "numeric"}); node.querySelector(".delete-record").addEventListener("click", e => deleteActivity(record, e.currentTarget)); list.appendChild(node); });
+
+  const counter = byId("riwayat-count");
+  if (counter) {
+    counter.textContent = filtered.length
+      ? "Menampilkan " + Math.min(historyVisibleCount_, filtered.length) + " dari " + filtered.length + " catatan."
+      : "";
+    counter.classList.toggle("hidden", filtered.length === 0);
+  }
+  if (filtered.length > historyVisibleCount_) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "btn-outline w-full text-sm mt-3";
+    more.textContent = "Muat 40 Catatan Berikutnya";
+    more.addEventListener("click", () => {
+      historyVisibleCount_ += 40;
+      renderHistory();
+    });
+    list.appendChild(more);
+  }
 }
 function renderMutasi() {
   const list = byId("mutasi-list"); list.innerHTML = ""; 
@@ -2663,9 +2683,13 @@ if (byId("rekap-ujian-reset")) byId("rekap-ujian-reset").addEventListener("click
   populateClassFilters();
   renderRekapUjianGlobal();
 });
-if (byId("riwayat-filter-halaqah")) byId("riwayat-filter-halaqah").addEventListener("change", () => { populateClassFilters(); populateHistoryNames(); renderHistory(); });
-if (byId("riwayat-filter-kelas")) byId("riwayat-filter-kelas").addEventListener("change", () => { populateHistoryNames(); renderHistory(); });
-if (byId("riwayat-filter-nama")) byId("riwayat-filter-nama").addEventListener("change", renderHistory);
+function resetHistoryPageAndRender_() {
+  historyVisibleCount_ = 40;
+  renderHistory();
+}
+if (byId("riwayat-filter-halaqah")) byId("riwayat-filter-halaqah").addEventListener("change", () => { populateClassFilters(); populateHistoryNames(); resetHistoryPageAndRender_(); });
+if (byId("riwayat-filter-kelas")) byId("riwayat-filter-kelas").addEventListener("change", () => { populateHistoryNames(); resetHistoryPageAndRender_(); });
+if (byId("riwayat-filter-nama")) byId("riwayat-filter-nama").addEventListener("change", resetHistoryPageAndRender_);
 
 if (byId("f-juz")) byId("f-juz").addEventListener("change", populateSurah);
 if (byId("f-surah")) byId("f-surah").addEventListener("change", populateAyat);
