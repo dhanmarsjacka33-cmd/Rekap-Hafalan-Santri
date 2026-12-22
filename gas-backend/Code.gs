@@ -644,10 +644,23 @@ function getRhsSession_(payload) {
   const raw = CacheService.getScriptCache().get('rhs_session_' + token);
   if (!raw) return null;
   try {
-    const profile = JSON.parse(raw);
-    if (!profile || !profile.username ||
-        !['Admin', 'Guru'].includes(profile.role)) return null;
-    return profile;
+    const cachedProfile = JSON.parse(raw);
+    if (!cachedProfile || !cachedProfile.username ||
+        !['Admin', 'Guru'].includes(cachedProfile.role)) return null;
+    // Recheck the current Users sheet on every request. Account deletion,
+    // role changes, and assignment changes take effect immediately.
+    const entry = findUserByUsername_(cachedProfile.username);
+    if (!entry) {
+      CacheService.getScriptCache().remove('rhs_session_' + token);
+      return null;
+    }
+    const currentProfile = profileFromUserRow_(entry);
+    if (currentProfile.role !== cachedProfile.role ||
+        currentProfile.halaqah !== cachedProfile.halaqah) {
+      CacheService.getScriptCache().remove('rhs_session_' + token);
+      return null;
+    }
+    return currentProfile;
   } catch (e) {
     return null;
   }
@@ -847,9 +860,6 @@ function updateUserForAdmin_(payload, profile) {
   if (pin) entry.info.sheet.getRange(entry.rowIndex, c.pin + 1).setValue(pin);
   entry.info.sheet.getRange(entry.rowIndex, c.role + 1).setValue(role);
   entry.info.sheet.getRange(entry.rowIndex, c.reference + 1).setValue(halaqah);
-  if (authNorm_(oldUsername) === authNorm_(profile.username)) {
-    CacheService.getScriptCache().removeAll([]); // existing sessions will revalidate on expiry
-  }
   return ok({ username: username });
 }
 
@@ -867,6 +877,35 @@ function deleteUserForAdmin_(payload, profile) {
   }
   entry.info.sheet.deleteRow(entry.rowIndex);
   return ok({});
+}
+
+function logAuditAction_(username, action, details) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = ss.getSheetByName(SH_AUDIT_LOG);
+    if (!sheet) {
+      sheet = ss.insertSheet(SH_AUDIT_LOG);
+      sheet.appendRow(['ID', 'Timestamp', 'User', 'Action', 'Details']);
+      sheet.setFrozenRows(1);
+    }
+    const headers = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn()))
+      .getValues()[0].map(authNorm_);
+    const idCol = headers.indexOf('id');
+    const timeCol = headers.indexOf('timestamp');
+    const userCol = headers.indexOf('user');
+    const actionCol = headers.indexOf('action');
+    const detailCol = headers.indexOf('details');
+    const row = Array(headers.length).fill('');
+    if (idCol >= 0) row[idCol] = Utilities.getUuid();
+    if (timeCol >= 0) row[timeCol] = new Date();
+    if (userCol >= 0) row[userCol] = String(username || 'Unknown');
+    if (actionCol >= 0) row[actionCol] = String(action || '');
+    if (detailCol >= 0) row[detailCol] = String(details || '').slice(0, 1000);
+    if ([idCol, timeCol, userCol, actionCol, detailCol].every(i => i < 0)) return;
+    sheet.appendRow(row);
+  } catch (e) {
+    Logger.log('logAuditAction_: ' + e);
+  }
 }
 
 function getAuditLogsForAdmin_() {
@@ -931,7 +970,9 @@ function routeApi(action, payload) {
           santri_id: allowed.student.id, nama_santri: allowed.student.nama,
           kelas: allowed.student.kelas, halaqah: allowed.student.halaqah
         });
-        return wrap(createRecord(payload));
+        const result = wrap(createRecord(payload));
+        if (result.isOk) logAuditAction_(profile.username, 'Tambah Data', String(payload.tipe || '') + ' - ' + String(payload.nama_santri || ''));
+        return result;
       }
       case 'updateRecord': {
         const sheet = getDbSheet();
@@ -949,7 +990,9 @@ function routeApi(action, payload) {
             kelas: allowed.student.kelas, halaqah: allowed.student.halaqah
           });
         }
-        return wrap(updateRecord(payload));
+        const result = wrap(updateRecord(payload));
+        if (result.isOk) logAuditAction_(profile.username, 'Edit Data', String(payload.tipe || '') + ' - ' + String(payload.nama_santri || ''));
+        return result;
       }
       case 'deleteRecord': {
         const sheet = getDbSheet();
@@ -959,7 +1002,9 @@ function routeApi(action, payload) {
         if (!existing || !authorizeExistingRecord_(existing, idColumn, profile)) {
           return err('Catatan tidak ditemukan atau tidak dapat diakses.', { code: 'FORBIDDEN' });
         }
-        return wrap(deleteRecord(payload));
+        const result = wrap(deleteRecord(payload));
+        if (result.isOk) logAuditAction_(profile.username, 'Hapus Data', String(existing[1] || '') + ' - ' + String(existing[11] || ''));
+        return result;
       }
       case 'processBulkAttendance': {
         const attendances = Array.isArray(payload) ? payload : [];
@@ -971,7 +1016,9 @@ function routeApi(action, payload) {
             kelas: allowed.student.kelas, halaqah: allowed.student.halaqah
           });
         }
-        return wrap(processBulkAttendance(attendances));
+        const result = wrap(processBulkAttendance(attendances));
+        if (result.isOk) logAuditAction_(profile.username, 'Presensi Massal', result.message || ('Jumlah: ' + attendances.length));
+        return result;
       }
 
       case 'createSantri':
