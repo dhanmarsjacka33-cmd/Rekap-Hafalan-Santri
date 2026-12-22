@@ -347,7 +347,15 @@ function switchDashTab(tab) {
       else btn.className = "px-6 py-2 rounded-lg text-sm font-bold text-stone-500 hover:text-stone-700 transition-all";
     }
   });
-  if (tab === 'analitik') { renderProgressionChart(); renderLeaderboard(); } else { renderStats(); }
+  if (tab === 'analitik') {
+    renderProgressionChart();
+    renderLeaderboard();
+    const stats = window.dashboardStats;
+    if (stats) renderCharts(stats.hadir, stats.sakit, stats.izin, stats.alfa,
+      stats.belumDiisi, stats.lancar, stats.perbaikan, stats.diulang, stats.ujian);
+  } else {
+    renderStats();
+  }
 }
 
 function switchRaporTab(tab) {
@@ -608,42 +616,174 @@ const isDuplicate = row => activityRecords().some(r => {
     r.kehadiran === row.kehadiran && r.jumlah_baris === row.jumlah_baris;
 });
 
-async function renderCharts(hadir, sakit, izin, alfa, lancar, perbaikan, diulang, dataUjian) {
-  await ensureChartLoaded(); if (typeof Chart === 'undefined') return;
-  const ctxAtt = byId('attendanceChart'); 
+async function renderCharts(hadir, sakit, izin, alfa, belumDiisi, lancar, perbaikan, diulang, dataUjian) {
+  await ensureChartLoaded();
+  if (typeof Chart === 'undefined') return;
+  const ctxAtt = byId('attendanceChart');
   if (ctxAtt) {
     if (attendanceChart) attendanceChart.destroy();
-    attendanceChart = new Chart(ctxAtt, { type: 'doughnut', data: { labels: ['Hadir','Sakit','Izin','Alfa'], datasets: [{ data: [hadir, sakit, izin, alfa], backgroundColor: ['#20744e','#d97706','#eab308','#a24c38'] }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: {boxWidth: 12, font: {size: 10}} } }, cutout: '70%' } });
+    attendanceChart = new Chart(ctxAtt, {
+      type: 'doughnut',
+      data: {
+        labels: ['Hadir', 'Izin', 'Sakit', 'Alfa', 'Belum Diisi'],
+        datasets: [{ data: [hadir, izin, sakit, alfa, belumDiisi],
+          backgroundColor: ['#20744e', '#d97706', '#eab308', '#a24c38', '#a8a29e'] }]
+      },
+      options: { responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } } },
+        cutout: '70%' }
+    });
   }
-  const ctxSet = byId('setoranChart'); 
+  const ctxSet = byId('setoranChart');
   if (ctxSet) {
     if (setoranChart) setoranChart.destroy();
-    setoranChart = new Chart(ctxSet, { type: 'bar', data: { labels: ['Lancar','Perbaikan','Diulang'], datasets: [{ label: 'Jumlah', data: [lancar, perbaikan, diulang], backgroundColor: ['#1f6f54','#f59e0b','#ef4444'], borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x:{grid:{display:false}}, y:{beginAtZero:true, ticks:{stepSize:1}} } } });
+    setoranChart = new Chart(ctxSet, {
+      type: 'bar',
+      data: { labels: ['Lancar', 'Perbaikan', 'Diulang'],
+        datasets: [{ label: 'Jumlah', data: [lancar, perbaikan, diulang],
+          backgroundColor: ['#1f6f54', '#f59e0b', '#ef4444'], borderRadius: 4 }] },
+      options: { responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+    });
   }
-  const ctxUjian = byId('ujianChart'); 
+  const ctxUjian = byId('ujianChart');
   if (ctxUjian) {
     if (ujianChart) ujianChart.destroy();
-    let uM = 0, uJJ = 0, uJ = 0, uMq = 0, uR = 0; dataUjian.forEach(r => { if (r.status === "Mumtaaz") uM++; else if (r.status === "Jayyid Jiddan") uJJ++; else if (r.status === "Jayyid") uJ++; else if (r.status === "Maqbuul") uMq++; else if (r.status === "Roosib") uR++; });
-    ujianChart = new Chart(ctxUjian, { type: 'doughnut', data: { labels: ['Mumtaaz','Jayyid J.','Jayyid','Maqbuul','Roosib'], datasets: [{ data: [uM, uJJ, uJ, uMq, uR], backgroundColor: ['#047857','#059669','#34d399','#fbbf24','#ef4444'] }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: {boxWidth: 12, font: {size: 10}} } }, cutout: '60%' } });
+    let uM = 0, uJJ = 0, uJ = 0, uMq = 0, uR = 0;
+    (dataUjian || []).forEach(r => {
+      if (r.status === "Mumtaaz") uM++;
+      else if (r.status === "Jayyid Jiddan") uJJ++;
+      else if (r.status === "Jayyid") uJ++;
+      else if (r.status === "Maqbuul") uMq++;
+      else if (r.status === "Roosib") uR++;
+    });
+    ujianChart = new Chart(ctxUjian, {
+      type: 'doughnut',
+      data: { labels: ['Mumtaaz', 'Jayyid Jiddan', 'Jayyid', 'Maqbuul', 'Roosib'],
+        datasets: [{ data: [uM, uJJ, uJ, uMq, uR],
+          backgroundColor: ['#047857', '#059669', '#34d399', '#fbbf24', '#ef4444'] }] },
+      options: { responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } } },
+        cutout: '60%' }
+    });
   }
 }
-function renderStats() {
-  const students = filteredStudents(); const targetDate = getActiveDate();
-  let hadir = 0, sakit = 0, izin = 0, alfa = 0, lancar = 0, perbaikan = 0, diulang = 0, totalBaris = 0;
-  const currentActivity = activityRecords().filter(r => dateKey(r.tanggal) === targetDate);
-  students.forEach(s => {
-    const sActs = currentActivity.filter(r => recordBelongsToStudentInCurrentHalaqah(r, s)); const setoranList = sActs.filter(r => r.tipe === "setoran_kehadiran"); const kehadiranList = sActs.filter(r => r.tipe === "kehadiran"); let finalStatus = "Alfa";
-    if (setoranList.length > 0) { finalStatus = "Hadir"; setoranList.forEach(r => { if (r.status === "Lancar") lancar++; else if (r.status === "Perlu Perbaikan") perbaikan++; else if (r.status === "Diulang") diulang++; if (parseCat(r.evaluasi) === "Sabaq") totalBaris += (Number(r.jumlah_baris) || 0); }); } else if (kehadiranList.length > 0) { finalStatus = kehadiranList[kehadiranList.length - 1].kehadiran; }
-    if (finalStatus === "Hadir") hadir++; else if (finalStatus === "Sakit") sakit++; else if (finalStatus === "Izin") izin++; else alfa++;
+
+function renderDashboardFollowups(items) {
+  const list = byId("dash-followup-list");
+  const count = byId("dash-followup-count");
+  if (!list) return;
+  list.innerHTML = "";
+  if (count) count.textContent = items.length + " santri";
+  if (!items.length) {
+    list.innerHTML = '<p class="text-sm text-emerald-700 py-3">Semua santri pada filter ini sudah memiliki catatan hari ini.</p>';
+    return;
+  }
+  items.slice(0, 6).forEach(item => {
+    const row = document.createElement("div");
+    row.className = "flex items-center justify-between gap-3 border-b border-stone-100 py-3 last:border-0";
+    const detail = document.createElement("div");
+    detail.className = "min-w-0";
+    const name = document.createElement("p");
+    name.className = "font-semibold text-sm text-stone-800 truncate";
+    name.textContent = item.nama;
+    const meta = document.createElement("p");
+    meta.className = "text-xs text-stone-500 mt-0.5";
+    meta.textContent = (item.kelas || "-") + " · " + (item.halaqah || "-") +
+      (item.attendance ? " · Presensi " + item.attendance : " · Belum diisi");
+    detail.append(name, meta);
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "btn-outline text-xs px-3 shrink-0";
+    action.textContent = "Input";
+    action.addEventListener("click", () => {
+      byId("nav-input")?.click();
+      setTimeout(() => window.openSetoran && window.openSetoran(item.student), 100);
+    });
+    row.append(detail, action);
+    list.appendChild(row);
   });
+  if (items.length > 6) {
+    const more = document.createElement("p");
+    more.className = "text-xs text-stone-500 pt-2";
+    more.textContent = "Dan " + (items.length - 6) + " santri lainnya dalam filter ini.";
+    list.appendChild(more);
+  }
+}
+
+function renderStats() {
+  const students = filteredStudents();
+  const targetDate = getActiveDate();
+  const currentActivity = activityRecords().filter(r => dateKey(r.tanggal) === targetDate);
+  const stats = {
+    hadir: 0, sakit: 0, izin: 0, alfa: 0, belumDiisi: 0,
+    sudahSetor: 0, lancar: 0, perbaikan: 0, diulang: 0, totalBaris: 0
+  };
+  const followups = [];
+
+  students.forEach(student => {
+    const records = currentActivity.filter(r =>
+      recordBelongsToStudentInCurrentHalaqah(r, student)
+    );
+    const setoranList = records.filter(r => r.tipe === "setoran_kehadiran");
+    const attendanceList = records.filter(r => r.tipe === "kehadiran");
+    const attendance = setoranList.length
+      ? "Hadir"
+      : String(attendanceList.length ? attendanceList[attendanceList.length - 1].kehadiran || "" : "");
+
+    if (setoranList.length) {
+      stats.hadir++;
+      stats.sudahSetor++;
+      setoranList.forEach(record => {
+        if (record.status === "Lancar") stats.lancar++;
+        else if (record.status === "Perlu Perbaikan") stats.perbaikan++;
+        else if (record.status === "Diulang") stats.diulang++;
+        if (parseCat(record.evaluasi) === "Sabaq") {
+          stats.totalBaris += Number(record.jumlah_baris) || 0;
+        }
+      });
+    } else if (attendance === "Sakit") stats.sakit++;
+    else if (attendance === "Izin") stats.izin++;
+    else if (attendance === "Alfa") stats.alfa++;
+    else if (attendance === "Hadir") stats.hadir++;
+    else stats.belumDiisi++;
+
+    if (!setoranList.length && !["Alfa", "Izin", "Sakit"].includes(attendance)) {
+      followups.push({ student, nama: student.nama, kelas: student.kelas,
+        halaqah: getHalaqahName(student), attendance: attendance });
+    }
+  });
+
   const selectedStudentIds = new Set(students.map(s => String(s.id || "")).filter(Boolean));
   const allUjian = (window.records || []).filter(r => {
     if (r.tipe !== "ujian_semester") return false;
     if (r.santri_id) return selectedStudentIds.has(String(r.santri_id));
     return students.some(s => recordBelongsToStudent(r, s));
   });
-  byId("stat-santri").textContent = students.length; byId("stat-hadir").textContent = hadir; byId("stat-baris").textContent = totalBaris; renderCharts(hadir, sakit, izin, alfa, lancar, perbaikan, diulang, allUjian);
+  const progress = students.length ? Math.round(stats.sudahSetor / students.length * 100) : 0;
+  window.dashboardStats = Object.assign({}, stats, { ujian: allUjian });
+
+  if (byId("stat-santri")) byId("stat-santri").textContent = students.length;
+  if (byId("stat-hadir")) byId("stat-hadir").textContent = stats.sudahSetor;
+  if (byId("stat-belum-setor")) byId("stat-belum-setor").textContent = Math.max(0, students.length - stats.sudahSetor);
+  if (byId("stat-progres")) byId("stat-progres").textContent = progress + "%";
+  if (byId("stat-baris")) byId("stat-baris").textContent = stats.totalBaris;
+  if (byId("dash-date")) byId("dash-date").textContent = new Date(targetDate + "T12:00:00").toLocaleDateString("id-ID", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric"
+  });
+  if (byId("dash-greeting-user")) {
+    byId("dash-greeting-user").textContent =
+      (window.currentUser && window.currentUser.role === "Guru" ? "Assalamu'alaikum, " : "Assalamu'alaikum, Admin ") +
+      (window.currentUser && window.currentUser.username || "");
+  }
+  renderDashboardFollowups(followups);
+  if (byId("dash-analitik") && !byId("dash-analitik").classList.contains("hidden")) {
+    renderCharts(stats.hadir, stats.sakit, stats.izin, stats.alfa, stats.belumDiisi,
+      stats.lancar, stats.perbaikan, stats.diulang, allUjian);
+  }
 }
+
 function renderProgressionChart() {
   if (typeof Chart === 'undefined') return; const h = byId("prog-halaqah").value, k = byId("prog-kelas").value, n = byId("prog-nama").value; const start = byId("prog-start").value, end = byId("prog-end").value; const acts = activityRecords().filter(r => r.tipe === "setoran_kehadiran");
   const filteredActs = acts.filter(r => {
@@ -1127,10 +1267,46 @@ function renderTeacherActivity() {
 }
 
 function renderAll() {
-  populateAllFilters(); renderStats(); renderProgressionChart(); renderLeaderboard(); renderHistory(); renderTeachers(); renderMutasi(); renderRekapBulanan(); renderRekapUjianGlobal(); initCalendar(); renderTeacherActivity(); 
+  populateAllFilters();
+  const visible = id => !!byId(id) && !byId(id).classList.contains("hidden");
+
+  if (visible("view-dashboard")) {
+    renderStats();
+    if (visible("dash-analitik")) {
+      renderProgressionChart();
+      renderLeaderboard();
+    }
+  }
+
+  if (visible("view-input")) {
+    if (visible("fast-mode-container")) {
+      if (typeof window.renderInputCepat === "function") window.renderInputCepat();
+    } else if (visible("roster-mode-container")) {
+      renderRoster();
+    }
+  }
+
+  if (visible("view-laporan")) {
+    if (visible("lap-1")) {
+      renderRekapBulanan();
+      renderRekapUjianGlobal();
+    } else if (visible("lap-2")) {
+      renderHistory();
+      renderMutasi();
+    } else if (visible("lap-3")) {
+      renderTeachers();
+      populateAdminFilters();
+      renderAdminStudents();
+      renderAdminClasses();
+      renderAdminUsers();
+    } else if (visible("lap-4")) {
+      renderAuditLog();
+    }
+  }
+
+  if (visible("view-agenda")) initCalendar();
+  if (visible("view-guru")) renderTeacherActivity();
   if (window.lucide) lucide.createIcons();
-  if (typeof window.renderRoster === 'function') window.renderRoster();
-  if (byId("lap-3") && !byId("lap-3").classList.contains("hidden")) { populateAdminFilters(); renderAdminStudents(); renderAdminClasses(); renderAdminUsers(); }
 }
 window.render = renderAll;
 
