@@ -406,39 +406,25 @@ function assignedReportHalaqah() {
 function populateUjianHalaqahFilter(current) {
   const sel = byId("rekap-ujian-halaqah");
   if (!sel) return;
-  if (!window.currentUser || window.currentUser.role !== "Guru") {
-    populateHalaqahSelect(sel, "Semua halaqah", current);
-    sel.disabled = false;
-    return;
-  }
-  const assigned = assignedReportHalaqah();
-  const group = halaqahList().find(item =>
-    normalizeStudentKey(item.nama) === normalizeStudentKey(assigned)
+  const isGuru = !!(window.currentUser && window.currentUser.role === "Guru");
+  populateHalaqahSelect(
+    sel,
+    isGuru ? "Semua Halaqah yang Diizinkan" : "Semua halaqah",
+    current || (isGuru ? assignedReportHalaqah() : "")
   );
-  clearSelect(sel, assigned ? "Halaqah penugasan Anda" : "Penugasan Halaqah belum tersedia");
-  if (group) {
-    option(sel, group.nama, group.nama + " · " + group.guru);
-    sel.value = group.nama;
-  }
-  sel.disabled = true;
+  sel.disabled = false;
 }
 function populateReportHalaqahFilter() {
   const sel = byId("laporan-halaqah");
   if (!sel) return;
-  if (!window.currentUser || window.currentUser.role !== "Guru") {
-    const current = sel.value;
-    populateHalaqahSelect(sel, "-- Semua Halaqah --", current);
-    sel.disabled = false;
-    return;
-  }
-  const assigned = assignedReportHalaqah();
-  const group = halaqahList().find((item) => String(item.nama || "").trim() === assigned);
-  clearSelect(sel, assigned ? "Halaqah Anda" : "Penugasan Halaqah belum tersedia");
-  if (group) {
-    option(sel, group.nama, group.nama + " · " + group.guru);
-    sel.value = group.nama;
-  }
-  sel.disabled = true;
+  const isGuru = !!(window.currentUser && window.currentUser.role === "Guru");
+  const current = sel.value;
+  populateHalaqahSelect(
+    sel,
+    isGuru ? "Semua Halaqah yang Diizinkan" : "-- Semua Halaqah --",
+    current || (isGuru ? assignedReportHalaqah() : "")
+  );
+  sel.disabled = false;
 }
 
 function classesFor(h) { return [...new Set(studentList().filter(s => !h || getHalaqahName(s) === h).map(s => s.kelas).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id", {numeric: true})); }
@@ -449,10 +435,7 @@ function populateClassFilters() {
   populateClassSelect(byId("riwayat-filter-kelas"), byId("riwayat-filter-halaqah").value, byId("riwayat-filter-kelas").value, "Semua kelas");
   populateClassSelect(byId("rekap-kelas"), byId("rekap-halaqah").value, byId("rekap-kelas").value, "Semua kelas");
   populateClassSelect(byId("rekap-ujian-kelas"), byId("rekap-ujian-halaqah").value, byId("rekap-ujian-kelas").value, "Semua kelas");
-  const isGuru = !!(window.currentUser && window.currentUser.role === "Guru");
-  const reportHalaqah = isGuru
-    ? (assignedReportHalaqah() || "__PENUGASAN_BELUM_ADA__")
-    : byId("laporan-halaqah").value;
+  const reportHalaqah = byId("laporan-halaqah").value;
   populateClassSelect(byId("laporan-kelas"), reportHalaqah, byId("laporan-kelas").value, "Semua kelas");
   populateClassSelect(byId("prog-kelas"), byId("prog-halaqah").value, byId("prog-kelas").value, "Semua kelas");
   populateLaporanSiswa();
@@ -496,11 +479,10 @@ function populateLaporanSiswa() {
   const sel = byId("laporan-siswa");
   if (!sel) return;
   const cur = sel.value;
-  const isGuru = !!(window.currentUser && window.currentUser.role === "Guru");
-  const h = isGuru ? assignedReportHalaqah() : byId("laporan-halaqah").value;
+  const h = byId("laporan-halaqah").value;
   const k = byId("laporan-kelas").value;
   const students = studentList()
-    .filter(s => isGuru ? !!h && getHalaqahName(s) === h : (!h || getHalaqahName(s) === h))
+    .filter(s => !h || normalizeStudentKey(getHalaqahName(s)) === normalizeStudentKey(h))
     .filter(s => !k || s.kelas === k)
     .sort((a, b) => a.nama.localeCompare(b.nama, "id"));
   clearSelect(sel, "-- Pilih Siswa --");
@@ -513,7 +495,8 @@ function filteredStudents() {
   const q = byId("f-search").value.toLowerCase().trim(); 
   let list = studentList().filter(s => (!h || getHalaqahName(s) === h) && (!k || s.kelas === k) && (!q || s.nama.toLowerCase().includes(q)));
   if (window.currentUser && window.currentUser.role === 'Guru') {
-      list = list.filter(s => s.halaqah === window.currentUser.halaqah);
+      const allowedHalls = new Set(halaqahList().map(h => normalizeStudentKey(h.nama)));
+      list = list.filter(s => allowedHalls.has(normalizeStudentKey(s.halaqah)));
   }
   return list.sort((a, b) => a.nama.localeCompare(b.nama, "id")); 
 }
@@ -1001,7 +984,7 @@ function renderRekapUjianGlobal() {
   const isGuru = !!(window.currentUser && window.currentUser.role === "Guru");
   const assignedHall = isGuru ? assignedReportHalaqah() : "";
   const selectedHall = byId("rekap-ujian-halaqah") ? byId("rekap-ujian-halaqah").value : "";
-  const h = isGuru ? assignedHall : selectedHall;
+  const h = selectedHall;
   const k = byId("rekap-ujian-kelas") ? byId("rekap-ujian-kelas").value : "";
   const allUjian = (window.records || []).filter(r =>
     String(r.tipe || "").trim().toLowerCase() === "ujian_semester"
@@ -1017,7 +1000,7 @@ function renderRekapUjianGlobal() {
       nama: student?.nama || record.nama_santri || "-"
     };
   }).filter(item =>
-    (!isGuru || !!assignedHall) &&
+    (!isGuru || halaqahList().length > 0) &&
     (!h || normalizeStudentKey(item.halaqah) === normalizeStudentKey(h)) &&
     (!k || normalizeStudentKey(item.kelas) === normalizeStudentKey(k))
   ).sort((a, b) =>
@@ -1033,7 +1016,7 @@ function renderRekapUjianGlobal() {
   list.innerHTML = "";
   if (empty) empty.classList.toggle("hidden", filtered.length > 0);
   if (count) {
-    count.textContent = isGuru && !assignedHall
+    count.textContent = isGuru && halaqahList().length === 0
       ? "Akun Guru belum memiliki penugasan Halaqah."
       : "Menampilkan " + filtered.length + " catatan ujian" +
         (h || k ? " sesuai filter." : " dari seluruh Halaqah dan kelas.");
@@ -1658,8 +1641,8 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
     return;
   }
   if (window.currentUser && window.currentUser.role === "Guru" &&
-      (!assignedReportHalaqah() || student.halaqah !== assignedReportHalaqah())) {
-    alert("Guru hanya dapat melihat rapor santri pada halaqah penugasannya.");
+      !halaqahList().some(hall => normalizeStudentKey(hall.nama) === normalizeStudentKey(student.halaqah))) {
+    alert("Santri berada di luar Halaqah yang diizinkan untuk akun ini.");
     return;
   }
   const all = (window.records || []).filter(r => recordBelongsToStudent(r, student) && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end));
