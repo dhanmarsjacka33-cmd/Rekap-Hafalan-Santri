@@ -230,7 +230,7 @@
                 <button id="tab-leaderboard-quran" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-[#1f6f54] text-white transition-all">Al-Quran</button>
                 <button id="tab-leaderboard-iqra" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-[#f3eee2] text-[#4a4436] transition-all">Iqra</button>
                 <button id="tab-leaderboard-ujian" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-[#f3eee2] text-[#4a4436] transition-all">Nilai Ujian</button>
-                <button id="tab-leaderboard-wanted" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-rose-50 text-rose-800 border border-rose-200 transition-all hover:bg-rose-100 flex items-center gap-1"><i data-lucide="skull" style="width:14px;height:14px"></i> Perlu Pendampingan</button>
+                <button id="tab-leaderboard-wanted" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-rose-50 text-rose-800 border border-rose-200 transition-all hover:bg-rose-100 flex items-center gap-1"><i data-lucide="hand-heart" style="width:14px;height:14px"></i> Perlu Pendampingan</button>
                 <button id="tab-leaderboard-kandidat" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 transition-all hover:bg-indigo-100 flex items-center gap-1"><i data-lucide="graduation-cap" style="width:14px;height:14px"></i> Kandidat Kenaikan</button>
                 <button id="print-leaderboard-btn" class="px-4 py-1.5 text-xs font-semibold rounded-full bg-stone-700 text-white shadow-sm inline-flex items-center gap-1.5 hover:opacity-90 ml-auto xl:ml-2"><i data-lucide="printer" style="width:14px;height:14px"></i> Cetak PDF</button>
               </div>
@@ -566,6 +566,7 @@
               <div class="grid grid-cols-1 md:grid-cols-3 gap-3"><div><label class="block text-xs font-semibold mb-1" for="riwayat-filter-halaqah">Halaqah</label><select id="riwayat-filter-halaqah" class="field-input filter-select"></select></div><div><label class="block text-xs font-semibold mb-1" for="riwayat-filter-kelas">Kelas</label><select id="riwayat-filter-kelas" class="field-input filter-select"></select></div><div><label class="block text-xs font-semibold mb-1" for="riwayat-filter-nama">Nama Santri</label><select id="riwayat-filter-nama" class="field-input filter-select"></select></div></div>
             </div>
             <div id="riwayat-list" class="space-y-2.5 max-h-[600px] overflow-y-auto pr-2"></div>
+            <p id="riwayat-count" class="text-xs text-stone-500 mt-2 hidden" aria-live="polite"></p>
             <p id="riwayat-empty" class="text-stone-500 text-center py-8">Belum ada riwayat.</p>
           </section>
           <section class="lg:col-span-1 canva-card rounded-2xl p-5 shadow-sm flex flex-col">
