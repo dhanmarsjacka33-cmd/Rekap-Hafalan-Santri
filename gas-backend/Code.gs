@@ -711,8 +711,16 @@ function processBulkAttendance(attendances, masterIndex) {
       }
     }
 
+    // Group existing attendance cell updates by status and issue one
+    // RangeList write per status instead of one Spreadsheet call per student.
+    const updatesByStatus = new Map();
     updates.forEach(item => {
-      sheet.getRange(item.rowIndex + 1, 13).setValue(item.status);
+      const sheetRow = item.rowIndex + 1;
+      if (!updatesByStatus.has(item.status)) updatesByStatus.set(item.status, []);
+      updatesByStatus.get(item.status).push('M' + sheetRow);
+    });
+    updatesByStatus.forEach((a1Ranges, status) => {
+      sheet.getRangeList(a1Ranges).setValue(status);
     });
 
     if (pendingRows.length) {
