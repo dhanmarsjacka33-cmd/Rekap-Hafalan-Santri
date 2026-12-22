@@ -24,7 +24,9 @@ const HEADERS = ['ID','Nama Santri','Kelas','Halaqah','Tanggal','Juz','Surah','A
 
 const SH_MASTER_SANTRI = 'Master_Santri';
 const SH_MASTER_HALAQAH = 'Master_Halaqah';
+const SH_MASTER_KELAS = 'Master_Kelas';
 const H_MASTER_SANTRI = ['ID','Nama','Kelas','Halaqah','Foto','Status','Sumber','Catatan'];
+const H_MASTER_KELAS = ['ID','Nama'];
 const H_MASTER_HALAQAH = ['ID','Nama','Guru','Status','Sumber'];
 const SH_USERS = 'Users';
 const SH_AUDIT_LOG = 'Audit Log';
@@ -121,6 +123,8 @@ function ensureAllSheets() {
   if (!ms) { ms = ss.insertSheet(SH_MASTER_SANTRI); ms.appendRow(H_MASTER_SANTRI); ms.setFrozenRows(1); }
   let mh = ss.getSheetByName(SH_MASTER_HALAQAH);
   if (!mh) { mh = ss.insertSheet(SH_MASTER_HALAQAH); mh.appendRow(H_MASTER_HALAQAH); mh.setFrozenRows(1); }
+  let mk = ss.getSheetByName(SH_MASTER_KELAS);
+  if (!mk) { mk = ss.insertSheet(SH_MASTER_KELAS); mk.appendRow(H_MASTER_KELAS); mk.setFrozenRows(1); }
 }
 
 function getDbSheet() {
@@ -136,6 +140,7 @@ function getMasterData() {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sRows = ss.getSheetByName(SH_MASTER_SANTRI).getDataRange().getValues();
     const hRows = ss.getSheetByName(SH_MASTER_HALAQAH).getDataRange().getValues();
+    const kRows = ss.getSheetByName(SH_MASTER_KELAS).getDataRange().getValues();
 
     const santri = sRows.slice(1).filter(r => r[0]).map(r => ({
       id: String(r[0] || ''), nama: String(r[1] || ''), kelas: String(r[2] || ''),
@@ -148,7 +153,11 @@ function getMasterData() {
       status: String(r[3] || 'Aktif'), sumber: String(r[4] || '')
     }));
 
-    return ok({ santri: santri, halaqah: halaqah });
+    const kelas = kRows.slice(1).filter(r => r[0]).map(r => ({
+      id: String(r[0] || ''), nama: String(r[1] || '')
+    }));
+
+    return ok({ santri: santri, halaqah: halaqah, kelas: kelas });
   } catch (e) {
     Logger.log('getMasterData: ' + e);
     return err(e.toString(), { santri: [], halaqah: [] });
@@ -170,6 +179,60 @@ function createSantri(data) {
     return ok({ id: id });
   } catch (e) { return err(e.toString()); }
   finally { lock.releaseLock(); }
+}
+
+function bulkCreateSantri(items) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    ensureAllSheets();
+    if (!Array.isArray(items) || items.length === 0) return err('Daftar impor kosong.');
+    if (items.length > 1000) return err('Impor dibatasi maksimal 1.000 santri per proses.');
+
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_SANTRI);
+    const current = sheet.getDataRange().getValues().slice(1);
+    const existingKeys = new Set(current.filter(r => String(r[5] || 'Aktif') !== 'Nonaktif').map(r =>
+      normalizeIdentityMigrationValue_(r[1]) + '||' +
+      normalizeIdentityMigrationValue_(r[2]) + '||' +
+      normalizeIdentityMigrationValue_(r[3])
+    ));
+    const prepared = [];
+    const errors = [];
+
+    items.forEach((item, index) => {
+      const nama = String(item && item.nama || '').trim();
+      const kelas = String(item && item.kelas || '').trim();
+      const halaqah = String(item && item.halaqah || '').trim();
+      if (!nama || !kelas || !halaqah) {
+        errors.push('Baris ' + (index + 2) + ': Nama, Kelas, dan Halaqah wajib diisi.');
+        return;
+      }
+      const key = normalizeIdentityMigrationValue_(nama) + '||' +
+        normalizeIdentityMigrationValue_(kelas) + '||' +
+        normalizeIdentityMigrationValue_(halaqah);
+      if (existingKeys.has(key)) {
+        errors.push('Baris ' + (index + 2) + ': duplikat ' + nama + ' / ' + kelas + ' / ' + halaqah);
+        return;
+      }
+      existingKeys.add(key);
+      prepared.push([
+        Utilities.getUuid(), nama, kelas, halaqah, '',
+        'Aktif', 'import', ''
+      ]);
+    });
+
+    if (errors.length) return err('Impor dibatalkan. Perbaiki duplikasi atau baris kosong terlebih dahulu.', { errors: errors });
+    if (prepared.length) {
+      sheet.getRange(sheet.getLastRow() + 1, 1, prepared.length, H_MASTER_SANTRI.length)
+        .setValues(prepared);
+    }
+    return ok({ created: prepared.length, message: prepared.length + ' santri berhasil diimpor.' });
+  } catch (e) {
+    Logger.log('bulkCreateSantri: ' + e);
+    return err(e.toString());
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function updateSantri(data) {
@@ -808,7 +871,10 @@ function getMasterDataForProfile_(profile) {
   if (!result.isOk || isAdminUser_(profile)) return result;
   return ok({
     santri: (result.santri || []).filter(s => isSameHalaqah_(s.halaqah, profile.halaqah)),
-    halaqah: (result.halaqah || []).filter(h => isSameHalaqah_(h.nama, profile.halaqah))
+    halaqah: (result.halaqah || []).filter(h => isSameHalaqah_(h.nama, profile.halaqah)),
+    kelas: (result.kelas || []).filter(k => new Set((result.santri || [])
+      .filter(s => isSameHalaqah_(s.halaqah, profile.halaqah))
+      .map(s => normalizeIdentityMigrationValue_(s.kelas))).has(normalizeIdentityMigrationValue_(k.nama)))
   });
 }
 
@@ -934,6 +1000,78 @@ function getAuditLogsForAdmin_() {
 }
 
 // ============================================================
+// MASTER KELAS CRUD
+// ============================================================
+function createKelas(data) {
+  const name = String(data && data.nama || '').trim();
+  if (!name) return err('Nama kelas wajib diisi.');
+  ensureAllSheets();
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_KELAS);
+  const rows = sheet.getDataRange().getValues();
+  if (rows.slice(1).some(r => normalizeIdentityMigrationValue_(r[1]) === normalizeIdentityMigrationValue_(name))) {
+    return err('Kelas sudah terdaftar.');
+  }
+  const id = Utilities.getUuid();
+  sheet.appendRow([id, name]);
+  return ok({ id: id, nama: name });
+}
+
+function updateKelas(data) {
+  const oldName = String(data && data.oldNama || '').trim();
+  const newName = String(data && data.nama || '').trim();
+  if (!oldName || !newName) return err('Nama kelas lama dan baru wajib diisi.');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SH_MASTER_KELAS);
+  if (!sheet || sheet.getLastRow() < 2) return err('Data kelas belum tersedia.');
+  const rows = sheet.getDataRange().getValues();
+  const matches = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (normalizeIdentityMigrationValue_(rows[i][1]) === normalizeIdentityMigrationValue_(oldName)) matches.push(i + 1);
+  }
+  if (matches.length !== 1) return err('Kelas tidak ditemukan atau memiliki duplikasi.');
+  const duplicate = rows.slice(1).some((r, i) =>
+    i + 2 !== matches[0] &&
+    normalizeIdentityMigrationValue_(r[1]) === normalizeIdentityMigrationValue_(newName)
+  );
+  if (duplicate) return err('Nama kelas baru sudah digunakan.');
+
+  sheet.getRange(matches[0], 2).setValue(newName);
+  const studentSheet = ss.getSheetByName(SH_MASTER_SANTRI);
+  if (studentSheet && studentSheet.getLastRow() > 1) {
+    const students = studentSheet.getDataRange().getValues();
+    for (let i = 1; i < students.length; i++) {
+      if (normalizeIdentityMigrationValue_(students[i][2]) === normalizeIdentityMigrationValue_(oldName)) {
+        studentSheet.getRange(i + 1, 3).setValue(newName);
+      }
+    }
+  }
+  return ok({ nama: newName });
+}
+
+function deleteKelas(data) {
+  const name = String(data && data.nama || '').trim();
+  if (!name) return err('Nama kelas wajib diisi.');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const studentSheet = ss.getSheetByName(SH_MASTER_SANTRI);
+  if (studentSheet && studentSheet.getLastRow() > 1) {
+    const inUse = studentSheet.getDataRange().getValues().slice(1).filter(r =>
+      normalizeIdentityMigrationValue_(r[2]) === normalizeIdentityMigrationValue_(name)
+    );
+    if (inUse.length) return err('Kelas masih digunakan oleh ' + inUse.length + ' data santri. Ubah kelas santri terlebih dahulu.');
+  }
+  const sheet = ss.getSheetByName(SH_MASTER_KELAS);
+  if (!sheet || sheet.getLastRow() < 2) return err('Data kelas belum tersedia.');
+  const rows = sheet.getDataRange().getValues();
+  const matches = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (normalizeIdentityMigrationValue_(rows[i][1]) === normalizeIdentityMigrationValue_(name)) matches.push(i + 1);
+  }
+  if (matches.length !== 1) return err('Kelas tidak ditemukan atau memiliki duplikasi.');
+  sheet.deleteRow(matches[0]);
+  return ok({});
+}
+
+// ============================================================
 // API ROUTER
 // ============================================================
 function routeApi(action, payload, sessionToken) {
@@ -954,7 +1092,8 @@ function routeApi(action, payload, sessionToken) {
         return ok({
           records: getDataForProfile_(profile),
           masterSantri: md.santri || [],
-          masterHalaqah: md.halaqah || []
+          masterHalaqah: md.halaqah || [],
+          masterKelas: md.kelas || []
         });
       }
 
@@ -1022,21 +1161,32 @@ function routeApi(action, payload, sessionToken) {
       }
 
       case 'createSantri':
+      case 'bulkCreateSantri':
       case 'updateSantri':
       case 'deleteSantri':
       case 'createHalaqah':
       case 'updateHalaqah':
       case 'deleteHalaqah':
+      case 'createKelas':
+      case 'updateKelas':
+      case 'deleteKelas':
       case 'mutateSantriBulk': {
         const denied = ensureAdminUser_(profile);
         if (denied) return denied;
-        if (action === 'createSantri') return wrap(createSantri(payload));
-        if (action === 'updateSantri') return wrap(updateSantri(payload));
-        if (action === 'deleteSantri') return wrap(deleteSantri(payload));
-        if (action === 'createHalaqah') return wrap(createHalaqah(payload));
-        if (action === 'updateHalaqah') return wrap(updateHalaqah(payload));
-        if (action === 'deleteHalaqah') return wrap(deleteHalaqah(payload));
-        return mutateSantriBulk(payload);
+        let result;
+        if (action === 'createSantri') result = wrap(createSantri(payload));
+        else if (action === 'bulkCreateSantri') result = wrap(bulkCreateSantri(payload));
+        else if (action === 'updateSantri') result = wrap(updateSantri(payload));
+        else if (action === 'deleteSantri') result = wrap(deleteSantri(payload));
+        else if (action === 'createHalaqah') result = wrap(createHalaqah(payload));
+        else if (action === 'updateHalaqah') result = wrap(updateHalaqah(payload));
+        else if (action === 'deleteHalaqah') result = wrap(deleteHalaqah(payload));
+        else if (action === 'createKelas') result = wrap(createKelas(payload));
+        else if (action === 'updateKelas') result = wrap(updateKelas(payload));
+        else if (action === 'deleteKelas') result = wrap(deleteKelas(payload));
+        else result = mutateSantriBulk(payload);
+        if (result && result.isOk) logAuditAction_(profile.username, action, JSON.stringify(payload).slice(0, 850));
+        return result;
       }
 
       case 'getUsers': {
