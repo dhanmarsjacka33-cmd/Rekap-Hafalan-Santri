@@ -153,7 +153,7 @@ function renderInputCepat() {
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="font-bold text-stone-800 text-sm sm:text-base leading-tight">${esc(student.nama)}</h3>
-            <span class="rounded-full px-2 py-1 text-[11px] font-semibold ${statusClass}">${esc(statusText)}</span>
+            <span class="quick-status-badge rounded-full px-2 py-1 text-[11px] font-semibold ${statusClass}">${esc(statusText)}</span>
           </div>
           <p class="text-xs text-stone-500 mt-1">${esc(student.kelas || '-')} · ${esc(student.halaqah || '-')}</p>
           <p class="text-xs text-stone-600 mt-1"><span class="font-semibold">Posisi terakhir:</span> ${esc(quickPositionLabel(lastSetoran))}</p>
@@ -164,10 +164,10 @@ function renderInputCepat() {
         </div>
       </div>
       <div class="mt-3 flex gap-2">
-        <button type="button" class="btn-main flex-1 text-sm btn-open-form" ${hasSetoran ? 'disabled' : ''}>
-          ${hasSetoran ? 'Sudah Setor Hari Ini' : 'Input Hafalan'}
+        <button type="button" class="btn-main flex-1 text-sm btn-open-form">
+          ${hasSetoran ? 'Tambah Setoran' : 'Input Hafalan'}
         </button>
-        <button type="button" class="btn-outline px-3 text-xs btn-salin" title="Salin posisi setoran terakhir" ${!lastSetoran || hasSetoran ? 'disabled' : ''}>
+        <button type="button" class="btn-outline px-3 text-xs btn-salin" title="Salin posisi setoran terakhir" ${!lastSetoran ? 'disabled' : ''}>
           <i data-lucide="clipboard-copy" style="width:15px;height:15px"></i><span class="hidden sm:inline ml-1">Salin</span>
         </button>
       </div>
@@ -229,9 +229,12 @@ function renderInputCepat() {
     });
 
     surahSel.addEventListener('change', () => {
-      const maxAyat = SURAH_MAX_AYAT[surahSel.value];
-      ayatInp.max = maxAyat || '';
-      ayatInp.placeholder = maxAyat ? `Ayat (1-${maxAyat})` : 'Ayat';
+      const selectedJuzData = (JUZ_MAPPING[juzSel.value] || []).find(item => item[0] === surahSel.value);
+      const minimumAyat = selectedJuzData ? selectedJuzData[1] : 1;
+      const maximumAyat = selectedJuzData ? selectedJuzData[2] : '';
+      ayatInp.min = String(minimumAyat);
+      ayatInp.max = maximumAyat ? String(maximumAyat) : '';
+      ayatInp.placeholder = maximumAyat ? `Ayat (${minimumAyat}-${maximumAyat})` : 'Ayat';
     });
 
     tipeSel.addEventListener('change', () => {
@@ -239,9 +242,10 @@ function renderInputCepat() {
         juzSel.innerHTML =
           '<option value="">Pilih Jilid</option>' +
           [1,2,3,4,5,6].map(n => `<option value="Iqra Jilid ${n}">Iqra Jilid ${n}</option>`).join('');
+        const maxPages = (typeof IQRA_PAGES !== 'undefined' && IQRA_PAGES[juzSel.value]) || 32;
         surahSel.innerHTML =
           '<option value="">Pilih Halaman</option>' +
-          Array.from({length: 34}, (_, i) => `<option value="${i + 1}">Hal ${i + 1}</option>`).join('');
+          Array.from({length: maxPages}, (_, i) => `<option value="${i + 1}">Hal ${i + 1}</option>`).join('');
         ayatInp.value = '1';
         ayatInp.disabled = true;
         ayatInp.placeholder = 'Ayat otomatis';
@@ -256,7 +260,6 @@ function renderInputCepat() {
     });
 
     card.querySelector('.btn-open-form').addEventListener('click', () => {
-      if (hasSetoran) return;
       form.classList.toggle('hidden');
       if (!form.classList.contains('hidden')) {
         prefillQuickCard(card, lastSetoran);
@@ -266,7 +269,7 @@ function renderInputCepat() {
     card.querySelector('.btn-cancel-form').addEventListener('click', () => form.classList.add('hidden'));
 
     card.querySelector('.btn-salin').addEventListener('click', () => {
-      if (!lastSetoran || hasSetoran) return;
+      if (!lastSetoran) return;
       prefillQuickCard(card, lastSetoran);
       form.classList.remove('hidden');
       showToast('Posisi hafalan terakhir disalin. Silakan koreksi ayat/halaman dan kategori.');
@@ -326,14 +329,14 @@ function renderInputCepat() {
         };
         window.records.push(savedRecord);
         card.classList.add('sudah-setor');
-        const statusBadge = card.querySelector('.rounded-full.px-2.py-1.text-xs');
+        const statusBadge = card.querySelector('.quick-status-badge');
         if (statusBadge) {
           statusBadge.textContent = 'Sudah setor';
-          statusBadge.className = 'rounded-full px-2 py-1 text-xs font-semibold bg-emerald-100 text-emerald-800';
+          statusBadge.className = 'quick-status-badge rounded-full px-2 py-1 text-[11px] font-semibold bg-emerald-100 text-emerald-800';
         }
-        card.querySelector('.btn-open-form').textContent = 'Sudah Setor Hari Ini';
-        card.querySelector('.btn-open-form').disabled = true;
-        card.querySelector('.btn-salin').disabled = true;
+        card.querySelector('.btn-open-form').textContent = 'Tambah Setoran';
+        card.querySelector('.btn-open-form').disabled = false;
+        card.querySelector('.btn-salin').disabled = false;
         card.querySelector('.quick-form').classList.add('hidden');
         button.textContent = 'Tersimpan ✓';
         showToast('Setoran tersimpan.', false, result.id);
