@@ -274,7 +274,12 @@ populateJuzSelect();
 
 juzSel.addEventListener('change', () => {
   const juz = juzSel.value;
-  if (tipeSel.value === 'Iqra') return;
+  if (tipeSel.value === 'Iqra') {
+    const maxPages = (typeof IQRA_PAGES !== 'undefined' && IQRA_PAGES[juz]) || 32;
+    surahSel.innerHTML = '<option value="">Pilih Halaman</option>' +
+      Array.from({length: maxPages}, (_, i) => '<option value="' + (i + 1) + '">Hal ' + (i + 1) + '</option>').join('');
+    return;
+  }
   surahSel.innerHTML = '<option value="">Pilih Surah</option>';
   if (JUZ_MAPPING[juz]) {
     JUZ_MAPPING[juz].forEach(item => {
