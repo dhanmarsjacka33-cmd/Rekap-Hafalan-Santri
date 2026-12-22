@@ -2,6 +2,26 @@ let filterMode = 'semua';
 let searchQuery = '';
 let isFastMode = true;
 let visibleInputCount = 50;
+let expandedQuickStudentId = '';
+let quickDefaultJuz = '';
+let quickRecentExamCache = { records: null, length: -1, date: '', value: null };
+
+function getCachedRecentExamMap(days = 14) {
+  const records = window.records || [];
+  const today = todayKey();
+  if (quickRecentExamCache.records === records &&
+      quickRecentExamCache.length === records.length &&
+      quickRecentExamCache.date === today &&
+      quickRecentExamCache.value) return quickRecentExamCache.value;
+  const value = buildRecentExamMap(days);
+  quickRecentExamCache = { records, length: records.length, date: today, value };
+  return value;
+}
+
+function quickStudentKey(student) {
+  const id = String(student && student.id || '').trim();
+  return id ? 'id:' + id : 'name:' + normalizeStudentKey(student && student.nama);
+}
 
 function quickRecordKey(record) {
   const id = String(record && record.santri_id || '').trim();
@@ -108,12 +128,14 @@ function prefillQuickCard(card, lastSetoran) {
   const ayatInp = card.querySelector('.fm-ayat');
   const barisInp = card.querySelector('.fm-baris');
   const statusSel = card.querySelector('.fm-status');
+  if (!tipeSel || !katSel || !juzSel || !surahSel || !ayatInp || !barisInp || !statusSel) return;
   const isIqra = String(lastSetoran.juz || '').startsWith('Iqra');
 
   tipeSel.value = isIqra ? 'Iqra' : 'Al-Quran';
   tipeSel.dispatchEvent(new Event('change'));
   if (isIqra) {
     juzSel.value = lastSetoran.juz;
+    juzSel.dispatchEvent(new Event('change'));
     surahSel.value = String(lastSetoran.surah || '');
     ayatInp.value = '1';
   } else {
@@ -133,21 +155,27 @@ function renderInputCepat() {
   if (!container) return;
 
   const targetDate = getActiveDate();
-  const recentExamData = buildRecentExamMap(14);
+  const recentExamData = getCachedRecentExamMap(14);
   const records = window.records || [];
   const activityIndex = getCachedQuickActivityIndex(records, targetDate);
   const activeNameCounts = getCachedActiveNameCounts();
-  const students = filteredStudents().filter(student => {
+  const students = [];
+  filteredStudents().forEach(student => {
     const name = String(student.nama || '').toLocaleLowerCase('id');
-    if (searchQuery && !name.includes(searchQuery)) return false;
+    if (searchQuery && !name.includes(searchQuery)) return;
     const state = quickStateForStudent(student, activityIndex, activeNameCounts);
     const attendance = state.attendanceToday ? state.attendanceToday.kehadiran : '';
     const excused = ['Alfa', 'Izin', 'Sakit'].includes(attendance);
-    if (filterMode === 'belum') return !state.hasSetoranToday && !excused;
-    if (filterMode === 'sudah') return state.hasSetoranToday;
-    if (filterMode === 'alfa') return attendance === 'Alfa';
-    return true;
+    if (filterMode === 'belum' && (state.hasSetoranToday || excused)) return;
+    if (filterMode === 'sudah' && !state.hasSetoranToday) return;
+    if (filterMode === 'alfa' && attendance !== 'Alfa') return;
+    students.push({ student, state });
   });
+
+  if (expandedQuickStudentId &&
+      !students.some(item => quickStudentKey(item.student) === expandedQuickStudentId)) {
+    expandedQuickStudentId = '';
+  }
 
   container.innerHTML = '';
   const pageStudents = students.slice(0, visibleInputCount);
@@ -156,8 +184,7 @@ function renderInputCepat() {
     return;
   }
 
-  pageStudents.forEach((student, index) => {
-    const state = quickStateForStudent(student, activityIndex, activeNameCounts);
+  pageStudents.forEach(({ student, state }, index) => {
     const hasSetoran = state.hasSetoranToday;
     let lastSetoran = state.lastSetoran;
     const attendance = hasSetoran ? 'Hadir' : (state.attendanceToday ? state.attendanceToday.kehadiran : '');
@@ -190,11 +217,11 @@ function renderInputCepat() {
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="font-bold text-stone-800 text-sm sm:text-base leading-tight">${esc(student.nama)}</h3>
-            <span class="quick-status-badge rounded-full px-2 py-1 text-[11px] font-semibold ${statusClass}">${esc(statusText)}</span>
+            <span class="quick-status-badge rounded-full px-2 py-1 text-xs font-semibold ${statusClass}">${esc(statusText)}</span>
           </div>
-          <p class="text-xs text-stone-500 mt-1">${esc(student.kelas || '-')} · ${esc(student.halaqah || '-')}</p>
-          <p class="text-xs text-stone-600 mt-1"><span class="font-semibold">Posisi terakhir:</span> ${esc(quickPositionLabel(lastSetoran))}</p>
-          <span class="inline-flex mt-2 rounded-full px-2 py-1 text-[11px] font-semibold ${examBadgeClass}">${esc(examBadgeText)}</span>
+          <p class="text-sm text-stone-500 mt-1">${esc(student.kelas || '-')} · ${esc(student.halaqah || '-')}</p>
+          <p class="text-sm text-stone-600 mt-1"><span class="font-semibold">Posisi terakhir:</span> ${esc(quickPositionLabel(lastSetoran))}</p>
+          <span class="inline-flex mt-2 rounded-full px-2 py-1 text-xs font-semibold ${examBadgeClass}">${esc(examBadgeText)}</span>
         </div>
         <div class="flex flex-col items-end gap-1 shrink-0">
           ${hasSetoran ? '<span class="text-emerald-700 text-xs font-bold inline-flex items-center gap-1"><i data-lucide="check-circle" style="width:16px;height:16px"></i> Tersimpan</span>' : ''}
@@ -208,198 +235,179 @@ function renderInputCepat() {
           <i data-lucide="clipboard-copy" style="width:15px;height:15px"></i><span class="hidden sm:inline ml-1">Salin</span>
         </button>
       </div>
-      <div class="quick-form hidden mt-3 border-t border-stone-100 pt-3 space-y-2">
-        <div class="grid grid-cols-2 gap-2">
-          <select class="input-base fm-tipe"><option value="Al-Quran">Al-Qur'an</option><option value="Iqra">Iqra</option></select>
-          <select class="input-base fm-kat">
-            <option value="Sabaq">Sabaq (Baru)</option>
-            <option value="Sabqi">Sabqi (Ulang)</option>
-            <option value="Manzil">Manzil (Lama)</option>
-          </select>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <select class="input-base fm-juz"></select>
-          <select class="input-base fm-surah"></select>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <input type="number" class="input-base fm-ayat" placeholder="Ayat" min="1">
-          <input type="number" class="input-base fm-baris" placeholder="Jumlah baris" min="1">
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <select class="input-base fm-status">
-            <option value="Lancar">Lancar</option>
-            <option value="Perlu Perbaikan">Perlu Perbaikan</option>
-            <option value="Diulang">Diulang</option>
-          </select>
-          <input type="text" class="input-base fm-catatan" placeholder="Catatan (opsional)">
-        </div>
-        <div class="flex gap-2">
-          <button type="button" class="btn-outline px-3 text-sm btn-cancel-form">Tutup</button>
-          <button type="button" class="btn-main flex-1 text-sm btn-simpan">Simpan Setoran</button>
-        </div>
-      </div>
+      <div class="quick-form-host"></div>
     `;
 
-    const form = card.querySelector('.quick-form');
-    const juzSel = card.querySelector('.fm-juz');
-    const surahSel = card.querySelector('.fm-surah');
-    const tipeSel = card.querySelector('.fm-tipe');
-    const ayatInp = card.querySelector('.fm-ayat');
-
-    function populateJuzSelect() {
-      juzSel.innerHTML = '<option value="">Pilih Juz</option>';
-      for (let j = 30; j >= 1; j--) juzSel.innerHTML += `<option value="${j}">Juz ${j}</option>`;
+    const formHost = card.querySelector('.quick-form-host');
+    const studentKey = quickStudentKey(student);
+    const isExpanded = expandedQuickStudentId === studentKey;
+    if (isExpanded) {
+      const formTemplate = document.getElementById('quick-form-template');
+      if (formTemplate) formHost.appendChild(formTemplate.content.cloneNode(true));
+      else formHost.innerHTML = '<div class="quick-form hidden"></div>';
+      prefillQuickCard(card, lastSetoran);
     }
-    populateJuzSelect();
-
-    juzSel.addEventListener('change', () => {
-      const juz = juzSel.value;
-      if (tipeSel.value === 'Iqra') return;
-      surahSel.innerHTML = '<option value="">Pilih Surah</option>';
-      if (JUZ_MAPPING[juz]) {
-        JUZ_MAPPING[juz].forEach(item => {
-          surahSel.innerHTML += `<option value="${item[0]}">${item[0]}</option>`;
-        });
-      }
-      ayatInp.value = '';
-      ayatInp.max = '';
-    });
-
-    surahSel.addEventListener('change', () => {
-      const selectedJuzData = (JUZ_MAPPING[juzSel.value] || []).find(item => item[0] === surahSel.value);
-      const minimumAyat = selectedJuzData ? selectedJuzData[1] : 1;
-      const maximumAyat = selectedJuzData ? selectedJuzData[2] : '';
-      ayatInp.min = String(minimumAyat);
-      ayatInp.max = maximumAyat ? String(maximumAyat) : '';
-      ayatInp.placeholder = maximumAyat ? `Ayat (${minimumAyat}-${maximumAyat})` : 'Ayat';
-    });
-
-    tipeSel.addEventListener('change', () => {
-      if (tipeSel.value === 'Iqra') {
-        juzSel.innerHTML =
-          '<option value="">Pilih Jilid</option>' +
-          [1,2,3,4,5,6].map(n => `<option value="Iqra Jilid ${n}">Iqra Jilid ${n}</option>`).join('');
-        const maxPages = (typeof IQRA_PAGES !== 'undefined' && IQRA_PAGES[juzSel.value]) || 32;
-        surahSel.innerHTML =
-          '<option value="">Pilih Halaman</option>' +
-          Array.from({length: maxPages}, (_, i) => `<option value="${i + 1}">Hal ${i + 1}</option>`).join('');
-        ayatInp.value = '1';
-        ayatInp.disabled = true;
-        ayatInp.placeholder = 'Ayat otomatis';
-      } else {
-        populateJuzSelect();
-        surahSel.innerHTML = '<option value="">Pilih Surah</option>';
-        ayatInp.disabled = false;
-        ayatInp.value = '';
-        ayatInp.placeholder = 'Ayat';
-        ayatInp.max = '';
-      }
-    });
 
     card.querySelector('.btn-open-form').addEventListener('click', () => {
-      form.classList.toggle('hidden');
-      if (!form.classList.contains('hidden')) {
-        prefillQuickCard(card, lastSetoran);
-        card.querySelector('.fm-catatan').focus();
-      }
+      expandedQuickStudentId = isExpanded ? '' : studentKey;
+      renderInputCepat();
     });
-    card.querySelector('.btn-cancel-form').addEventListener('click', () => form.classList.add('hidden'));
-
     card.querySelector('.btn-salin').addEventListener('click', () => {
       if (!lastSetoran) return;
-      prefillQuickCard(card, lastSetoran);
-      form.classList.remove('hidden');
-      showToast('Posisi hafalan terakhir disalin. Silakan koreksi ayat/halaman dan kategori.');
+      expandedQuickStudentId = studentKey;
+      renderInputCepat();
+      showToast('Posisi hafalan terakhir disalin. Silakan periksa kembali sebelum menyimpan.');
     });
 
-    card.querySelector('.btn-simpan').addEventListener('click', async event => {
-      const button = event.currentTarget;
-      const tipe = tipeSel.value;
-      const juz = juzSel.value;
-      const surah = surahSel.value;
-      const ayat = ayatInp.value;
-      const baris = card.querySelector('.fm-baris').value;
-      const status = card.querySelector('.fm-status').value;
-      const category = card.querySelector('.fm-kat').value;
-      const note = card.querySelector('.fm-catatan').value.trim();
+    const form = card.querySelector('.quick-form');
+    if (form) {
+const juzSel = card.querySelector('.fm-juz');
+const surahSel = card.querySelector('.fm-surah');
+const tipeSel = card.querySelector('.fm-tipe');
+const ayatInp = card.querySelector('.fm-ayat');
 
-      [juzSel, surahSel, ayatInp, card.querySelector('.fm-baris')].forEach(el => el.classList.remove('input-error'));
-      if (!juz) { juzSel.classList.add('input-error'); juzSel.focus(); return; }
-      if (!surah) { surahSel.classList.add('input-error'); surahSel.focus(); return; }
-      if (!baris || Number(baris) < 1) {
-        card.querySelector('.fm-baris').classList.add('input-error');
-        card.querySelector('.fm-baris').focus();
-        return;
-      }
-      if (tipe === 'Al-Quran') {
-        const selectedRange = (JUZ_MAPPING[juz] || []).find(item => item[0] === surah);
-        const minAyat = selectedRange ? Number(selectedRange[1]) : 1;
-        const maxAyat = selectedRange ? Number(selectedRange[2]) : 0;
-        if (!ayat || Number(ayat) < minAyat || (maxAyat > 0 && Number(ayat) > maxAyat)) {
-          ayatInp.classList.add('input-error');
-          ayatInp.focus();
-          showToast(maxAyat > 0
-            ? 'Ayat harus berada pada rentang ' + minAyat + '–' + maxAyat + '.'
-            : 'Masukkan nomor ayat yang valid.', true);
-          return;
-        }
-      }
+function populateJuzSelect() {
+  juzSel.innerHTML = '<option value="">Pilih Juz</option>';
+  for (let j = 30; j >= 1; j--) juzSel.innerHTML += `<option value="${j}">Juz ${j}</option>`;
+}
+populateJuzSelect();
 
-      const payload = {
-        santri_id: student.id,
-        nama_santri: student.nama,
-        kelas: student.kelas,
-        halaqah: student.halaqah,
-        tanggal: getIsoForDate(targetDate),
-        juz: juz,
-        surah: surah,
-        ayat: tipe === 'Iqra' ? '1' : ayat,
-        jumlah_baris: Number(baris),
-        status: status,
-        evaluasi: `[${category}] ${note}`,
-        tipe: 'setoran_kehadiran',
-        kehadiran: 'Hadir'
-      };
-
-      button.disabled = true;
-      button.textContent = 'Menyimpan...';
-      try {
-        const result = await window.dataSdk.create(payload, true);
-        if (!result.isOk) throw new Error(result.message || 'Setoran gagal disimpan.');
-        const savedRecord = {
-          ...payload,
-          santri_id: result.santri_id || student.id,
-          __backendId: result.id,
-          tanggal: getIsoForDate(targetDate)
-        };
-        window.records.push(savedRecord);
-        lastSetoran = savedRecord;
-        card.classList.add('sudah-setor');
-        const statusBadge = card.querySelector('.quick-status-badge');
-        if (statusBadge) {
-          statusBadge.textContent = 'Sudah setor';
-          statusBadge.className = 'quick-status-badge rounded-full px-2 py-1 text-[11px] font-semibold bg-emerald-100 text-emerald-800';
-        }
-        card.querySelector('.btn-open-form').textContent = 'Tambah Setoran';
-        card.querySelector('.btn-open-form').disabled = false;
-        card.querySelector('.btn-salin').disabled = false;
-        card.querySelector('.quick-form').classList.add('hidden');
-        button.textContent = 'Tersimpan ✓';
-        showToast('Setoran tersimpan.', false, result.id);
-
-        const nextButton = container.querySelector('.btn-open-form:not(:disabled)');
-        if (nextButton) {
-          setTimeout(() => {
-            nextButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            nextButton.focus({ preventScroll: true });
-          }, 250);
-        }
-      } catch (error) {
-        showToast(error.message || 'Koneksi gagal saat menyimpan.', true);
-        button.disabled = false;
-        button.textContent = 'Simpan Setoran';
-      }
+juzSel.addEventListener('change', () => {
+  const juz = juzSel.value;
+  if (tipeSel.value === 'Iqra') return;
+  surahSel.innerHTML = '<option value="">Pilih Surah</option>';
+  if (JUZ_MAPPING[juz]) {
+    JUZ_MAPPING[juz].forEach(item => {
+      surahSel.innerHTML += `<option value="${item[0]}">${item[0]}</option>`;
     });
+  }
+  ayatInp.value = '';
+  ayatInp.max = '';
+});
+
+surahSel.addEventListener('change', () => {
+  const selectedJuzData = (JUZ_MAPPING[juzSel.value] || []).find(item => item[0] === surahSel.value);
+  const minimumAyat = selectedJuzData ? selectedJuzData[1] : 1;
+  const maximumAyat = selectedJuzData ? selectedJuzData[2] : '';
+  ayatInp.min = String(minimumAyat);
+  ayatInp.max = maximumAyat ? String(maximumAyat) : '';
+  ayatInp.placeholder = maximumAyat ? `Ayat (${minimumAyat}-${maximumAyat})` : 'Ayat';
+});
+
+tipeSel.addEventListener('change', () => {
+  if (tipeSel.value === 'Iqra') {
+    juzSel.innerHTML =
+      '<option value="">Pilih Jilid</option>' +
+      [1,2,3,4,5,6].map(n => `<option value="Iqra Jilid ${n}">Iqra Jilid ${n}</option>`).join('');
+    const maxPages = (typeof IQRA_PAGES !== 'undefined' && IQRA_PAGES[juzSel.value]) || 32;
+    surahSel.innerHTML =
+      '<option value="">Pilih Halaman</option>' +
+      Array.from({length: maxPages}, (_, i) => `<option value="${i + 1}">Hal ${i + 1}</option>`).join('');
+    ayatInp.value = '1';
+    ayatInp.disabled = true;
+    ayatInp.placeholder = 'Ayat otomatis';
+  } else {
+    populateJuzSelect();
+    surahSel.innerHTML = '<option value="">Pilih Surah</option>';
+    ayatInp.disabled = false;
+    ayatInp.value = '';
+    ayatInp.placeholder = 'Ayat';
+    ayatInp.max = '';
+  }
+});
+
+card.querySelector('.btn-simpan').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const tipe = tipeSel.value;
+  const juz = juzSel.value;
+  const surah = surahSel.value;
+  const ayat = ayatInp.value;
+  const baris = card.querySelector('.fm-baris').value;
+  const status = card.querySelector('.fm-status').value;
+  const category = card.querySelector('.fm-kat').value;
+  const note = card.querySelector('.fm-catatan').value.trim();
+
+  [juzSel, surahSel, ayatInp, card.querySelector('.fm-baris')].forEach(el => el.classList.remove('input-error'));
+  if (!juz) { juzSel.classList.add('input-error'); juzSel.focus(); return; }
+  if (!surah) { surahSel.classList.add('input-error'); surahSel.focus(); return; }
+  if (!baris || Number(baris) < 1) {
+    card.querySelector('.fm-baris').classList.add('input-error');
+    card.querySelector('.fm-baris').focus();
+    return;
+  }
+  if (tipe === 'Al-Quran') {
+    const selectedRange = (JUZ_MAPPING[juz] || []).find(item => item[0] === surah);
+    const minAyat = selectedRange ? Number(selectedRange[1]) : 1;
+    const maxAyat = selectedRange ? Number(selectedRange[2]) : 0;
+    if (!ayat || Number(ayat) < minAyat || (maxAyat > 0 && Number(ayat) > maxAyat)) {
+      ayatInp.classList.add('input-error');
+      ayatInp.focus();
+      showToast(maxAyat > 0
+        ? 'Ayat harus berada pada rentang ' + minAyat + '–' + maxAyat + '.'
+        : 'Masukkan nomor ayat yang valid.', true);
+      return;
+    }
+  }
+
+  const payload = {
+    santri_id: student.id,
+    nama_santri: student.nama,
+    kelas: student.kelas,
+    halaqah: student.halaqah,
+    tanggal: getIsoForDate(targetDate),
+    juz: juz,
+    surah: surah,
+    ayat: tipe === 'Iqra' ? '1' : ayat,
+    jumlah_baris: Number(baris),
+    status: status,
+    evaluasi: `[${category}] ${note}`,
+    tipe: 'setoran_kehadiran',
+    kehadiran: 'Hadir'
+  };
+
+  button.disabled = true;
+  button.textContent = 'Menyimpan...';
+  try {
+    const result = await window.dataSdk.create(payload, true);
+    if (!result.isOk) throw new Error(result.message || 'Setoran gagal disimpan.');
+    const savedRecord = {
+      ...payload,
+      santri_id: result.santri_id || student.id,
+      __backendId: result.id,
+      tanggal: getIsoForDate(targetDate)
+    };
+    window.records.push(savedRecord);
+    lastSetoran = savedRecord;
+    card.classList.add('sudah-setor');
+    const statusBadge = card.querySelector('.quick-status-badge');
+    if (statusBadge) {
+      statusBadge.textContent = 'Sudah setor';
+      statusBadge.className = 'quick-status-badge rounded-full px-2 py-1 text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+    }
+    card.querySelector('.btn-open-form').textContent = 'Tambah Setoran';
+    card.querySelector('.btn-open-form').disabled = false;
+    card.querySelector('.btn-salin').disabled = false;
+    expandedQuickStudentId = '';
+    renderInputCepat();
+    button.textContent = 'Tersimpan ✓';
+    showToast('Setoran tersimpan.', false, result.id);
+
+    const nextButton = container.querySelector('.roster-card:not(.sudah-setor) .btn-open-form');
+    if (nextButton) {
+      setTimeout(() => {
+        nextButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        nextButton.focus({ preventScroll: true });
+      }, 250);
+    }
+  } catch (error) {
+    showToast(error.message || 'Koneksi gagal saat menyimpan.', true);
+    button.disabled = false;
+    button.textContent = 'Simpan Setoran';
+  }
+});
+
+
+    }
 
     container.appendChild(card);
   });
@@ -458,11 +466,16 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const searchInput = document.getElementById('search-input-cepat');
-  if (searchInput) searchInput.addEventListener('input', event => {
-    searchQuery = event.target.value.toLocaleLowerCase('id').trim();
-    visibleInputCount = 50;
-    renderInputCepat();
-  });
+  if (searchInput) {
+    let searchTimer = null;
+    searchInput.addEventListener('input', event => {
+      searchQuery = event.target.value.toLocaleLowerCase('id').trim();
+      visibleInputCount = 50;
+      expandedQuickStudentId = '';
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(renderInputCepat, 120);
+    });
+  }
 
   document.querySelectorAll('.chip').forEach(chip => {
     chip.addEventListener('click', event => {
@@ -471,31 +484,22 @@ document.addEventListener('DOMContentLoaded', () => {
       clicked.classList.add('active');
       filterMode = clicked.dataset.filter || 'semua';
       visibleInputCount = 50;
+      expandedQuickStudentId = '';
       renderInputCepat();
     });
   });
 
   const massalButton = document.getElementById('btn-isi-massal');
   if (massalButton) massalButton.addEventListener('click', () => {
-    const value = prompt('Masukkan angka Juz (1-30) untuk mengisi kolom Juz yang masih kosong:');
+    const value = prompt('Atur Juz default (1-30). Juz ini akan otomatis dipilih pada formulir santri berikutnya yang belum memiliki posisi hafalan:');
     if (value === null || value.trim() === '') return;
     const juz = Number(value);
     if (!Number.isInteger(juz) || juz < 1 || juz > 30) {
       showToast('Masukkan angka Juz antara 1 sampai 30.', true);
       return;
     }
-    const emptyFields = Array.from(document.querySelectorAll('#list-input-cepat .fm-juz'))
-      .filter(select => !select.value && !select.disabled &&
-        Array.from(select.options).some(option => option.value === String(juz)));
-    if (!emptyFields.length) {
-      showToast('Tidak ada kolom Juz kosong pada daftar yang sedang ditampilkan.');
-      return;
-    }
-    if (!confirm('Isi Juz ' + juz + ' pada ' + emptyFields.length + ' formulir yang masih kosong?')) return;
-    emptyFields.forEach(select => {
-      select.value = String(juz);
-      select.dispatchEvent(new Event('change'));
-    });
-    showToast('Juz ' + juz + ' diisi pada ' + emptyFields.length + ' formulir.');
+    quickDefaultJuz = String(juz);
+    if (expandedQuickStudentId) renderInputCepat();
+    showToast('Juz ' + juz + ' menjadi pilihan otomatis untuk formulir berikutnya.');
   });
 });
