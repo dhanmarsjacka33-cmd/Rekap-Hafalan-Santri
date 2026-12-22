@@ -52,6 +52,20 @@ const getActiveDate = () => activeInputDate_ || todayKey();
 
 function setActiveInputDate_(value, rerender = true) {
   const next = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : todayKey();
+  const previous = activeInputDate_ || todayKey();
+  if (rerender && next !== previous) {
+    const pending = attendanceDraftsForDate_(previous).length;
+    if (pending && !confirm(
+      'Ada ' + pending + ' draft presensi yang belum disimpan untuk ' + previous +
+      '. Draft akan tetap disimpan sementara dan bisa dilanjutkan saat tanggal itu dipilih kembali. Pindah tanggal?'
+    )) {
+      ['global-input-date', 'global-input-date-roster'].forEach(id => {
+        const control = byId(id);
+        if (control) control.value = previous;
+      });
+      return previous;
+    }
+  }
   activeInputDate_ = next;
   ['global-input-date', 'global-input-date-roster'].forEach(id => {
     const control = byId(id);
@@ -339,6 +353,16 @@ function getHalaqahName(s) { return s.halaqah || ''; }
 function populateSantriDatalist() { const dl = byId("santri-datalist"); if (!dl) return; dl.innerHTML = ""; studentList().forEach(s => { const opt = document.createElement("option"); opt.value = s.nama; dl.appendChild(opt); }); }
 
 // LOGIN & INIT
+if (byId('toggle-login-pin')) {
+  byId('toggle-login-pin').addEventListener('click', () => {
+    const pin = byId('login-pin');
+    const reveal = pin.type === 'password';
+    pin.type = reveal ? 'text' : 'password';
+    byId('toggle-login-pin').textContent = reveal ? 'Sembunyikan' : 'Lihat';
+    byId('toggle-login-pin').setAttribute('aria-pressed', reveal ? 'true' : 'false');
+  });
+}
+
 if (byId("login-form")) {
   byId("login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -781,6 +805,7 @@ function renderRoster() {
     att.value = attendanceDrafts_.has(draftKey)
       ? attendanceDrafts_.get(draftKey).kehadiran
       : savedStatus;
+    if (hasSetoran && !attendanceDrafts_.has(draftKey)) att.disabled = true;
     const draftLabel = node.querySelector(".attendance-row-draft");
     const markDraft = () => {
       if (!att.value && savedStatus) {
@@ -791,7 +816,7 @@ function renderRoster() {
       stageAttendanceDraft_(student, att.value, targetDate, savedStatus);
       const isDirty = attendanceDrafts_.has(draftKey);
       if (draftLabel) {
-        draftLabel.textContent = isDirty ? 'Draft' : (savedStatus ? 'Tersimpan' : 'Belum diisi');
+        draftLabel.textContent = isDirty ? 'Draft' : (hasSetoran ? 'Hadir · Setoran' : (savedStatus ? 'Tersimpan' : 'Belum diisi'));
         draftLabel.className = isDirty
           ? 'attendance-row-draft inline-flex rounded-full bg-amber-100 text-amber-800 px-2 py-1 text-xs font-bold'
           : 'attendance-row-draft inline-flex rounded-full bg-stone-100 text-stone-500 px-2 py-1 text-xs font-semibold';
@@ -801,7 +826,7 @@ function renderRoster() {
     att.addEventListener('change', markDraft);
     if (draftLabel) {
       const dirty = attendanceDrafts_.has(draftKey);
-      draftLabel.textContent = dirty ? 'Draft' : (savedStatus ? 'Tersimpan' : 'Belum diisi');
+      draftLabel.textContent = dirty ? 'Draft' : (hasSetoran ? 'Hadir · Setoran' : (savedStatus ? 'Tersimpan' : 'Belum diisi'));
       draftLabel.className = dirty
         ? 'attendance-row-draft inline-flex rounded-full bg-amber-100 text-amber-800 px-2 py-1 text-xs font-bold'
         : 'attendance-row-draft inline-flex rounded-full bg-stone-100 text-stone-500 px-2 py-1 text-xs font-semibold';
@@ -1644,7 +1669,88 @@ async function renderAuditLog() {
     } catch(e) { list.innerHTML = '<tr><td colspan="4" class="text-center text-rose-500 py-4">Gagal memuat log.</td></tr>'; }
 }
 
-async function initCalendar() { await ensureCalendarLoaded(); if (typeof FullCalendar === 'undefined') return; const calendarEl = byId('agenda-calendar-container'); if (!calendarEl) return; const agendaRecords = (window.records || []).filter(r => r.tipe === "agenda_tahfidz"); const events = agendaRecords.map(r => ({ id: r.__backendId, title: r.nama_santri, start: r.tanggal, color: r.status, extendedProps: { description: r.evaluasi } })); if (fullCalendarInstance) fullCalendarInstance.destroy(); fullCalendarInstance = new FullCalendar.Calendar(calendarEl, { initialView: 'dayGridMonth', locale: 'id', headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,listMonth' }, events: events, eventClick: async function(info) { const detail = info.event.extendedProps.description ? `\nKeterangan: ${info.event.extendedProps.description}` : ""; if (confirm(`Agenda: ${info.event.title}${detail}\n\nHapus jadwal ini?`)) { const rec = (window.records || []).find(r => r.__backendId === info.event.id); if (rec) await window.dataSdk.delete(rec); } } }); }
+let editingAgendaRecord_ = null;
+let selectedAgendaRecord_ = null;
+
+function showAgendaDetail_(record) {
+  selectedAgendaRecord_ = record;
+  if (!record || !byId('agenda-detail-modal')) return;
+  byId('agenda-detail-title').textContent = record.nama_santri || 'Agenda Tahfidz';
+  const date = dateKey(record.tanggal);
+  byId('agenda-detail-date').textContent = date
+    ? new Date(date + 'T12:00:00').toLocaleDateString('id-ID', {weekday:'long', day:'numeric', month:'long', year:'numeric'})
+    : 'Tanggal tidak tersedia';
+  byId('agenda-detail-description').textContent = record.evaluasi || 'Tidak ada keterangan tambahan.';
+  byId('agenda-detail-modal').classList.remove('hidden');
+}
+
+function closeAgendaDetail_() {
+  if (byId('agenda-detail-modal')) byId('agenda-detail-modal').classList.add('hidden');
+  selectedAgendaRecord_ = null;
+}
+
+function editSelectedAgenda_() {
+  const record = selectedAgendaRecord_;
+  if (!record) return;
+  editingAgendaRecord_ = record;
+  byId('agenda-title').value = record.nama_santri || '';
+  byId('agenda-start').value = dateKey(record.tanggal);
+  byId('agenda-color').value = record.status || '#1f6f54';
+  byId('agenda-desc').value = record.evaluasi || '';
+  byId('agenda-form-title').textContent = 'Edit Agenda';
+  byId('agenda-submit').textContent = 'Simpan Perubahan';
+  closeAgendaDetail_();
+  byId('agenda-modal').classList.remove('hidden');
+}
+
+async function deleteSelectedAgenda_() {
+  const record = selectedAgendaRecord_;
+  if (!record) return;
+  if (!confirm('Hapus agenda "' + String(record.nama_santri || '') + '" pada ' + dateKey(record.tanggal) + '?')) return;
+  const button = byId('agenda-detail-delete');
+  if (button) { button.disabled = true; button.textContent = 'Menghapus...'; }
+  try {
+    const result = await window.dataSdk.delete(record);
+    if (!result || !result.isOk) throw new Error(result && result.message || 'Agenda gagal dihapus.');
+    closeAgendaDetail_();
+    showToast('Agenda berhasil dihapus.');
+  } catch (error) {
+    showToast(error.message || 'Agenda gagal dihapus.', true);
+  } finally {
+    if (button) { button.disabled = false; button.textContent = 'Hapus Agenda'; }
+  }
+}
+
+async function initCalendar() {
+  await ensureCalendarLoaded();
+  if (typeof FullCalendar === 'undefined') return;
+  const calendarEl = byId('agenda-calendar-container');
+  if (!calendarEl) return;
+  const agendaRecords = (window.records || []).filter(r => r.tipe === 'agenda_tahfidz');
+  const events = agendaRecords.map(record => ({
+    id: record.__backendId,
+    title: record.nama_santri,
+    start: record.tanggal,
+    color: record.status,
+    extendedProps: { description: record.evaluasi }
+  }));
+  if (fullCalendarInstance) fullCalendarInstance.destroy();
+  const mobile = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+  fullCalendarInstance = new FullCalendar.Calendar(calendarEl, {
+    initialView: mobile ? 'listWeek' : 'dayGridMonth',
+    locale: 'id',
+    height: 'auto',
+    headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,listWeek,listMonth' },
+    buttonText: { today: 'Hari ini', month: 'Bulan', week: 'Minggu', list: 'Daftar' },
+    noEventsContent: 'Belum ada agenda pada periode ini',
+    events,
+    eventClick: function(info) {
+      const record = agendaRecords.find(item => String(item.__backendId) === String(info.event.id));
+      if (record) showAgendaDetail_(record);
+    }
+  });
+  fullCalendarInstance.render();
+}
 
 
 function teacherActivityRows() {
@@ -2497,9 +2603,59 @@ if (byId("add-kandidat-btn")) byId("add-kandidat-btn").addEventListener("click",
 if (byId("kandidat-nama")) byId("kandidat-nama").addEventListener("input", (e) => { const st = studentList().find(s => s.nama === e.target.value); if (st) { byId("kandidat-halaqah").value = getHalaqahName(st); byId("kandidat-kelas").value = st.kelas; } else { byId("kandidat-halaqah").value = ""; byId("kandidat-kelas").value = ""; } });
 if (byId("close-kandidat-modal")) byId("close-kandidat-modal").addEventListener("click", () => { byId("kandidat-modal").classList.add("hidden"); byId("kandidat-form").reset(); });
 if (byId("kandidat-form")) byId("kandidat-form").addEventListener("submit", async e => { e.preventDefault(); const btn = byId("kandidat-submit"); btn.disabled = true; const error = byId("kandidat-error"); error.classList.add("hidden"); const row = { nama_santri: byId("kandidat-nama").value.trim(), halaqah: byId("kandidat-halaqah").value.trim(), kelas: byId("kandidat-kelas").value.trim(), tanggal: new Date().toISOString(), evaluasi: byId("kandidat-evaluasi").value.trim(), tipe: "kandidat_tes", kehadiran: "", user: window.currentUser.username }; const result = await window.dataSdk.create(row); btn.disabled = false; if (result.isOk) { byId("kandidat-modal").classList.add("hidden"); e.target.reset(); showToast("Kandidat tersimpan"); } else { error.textContent = "Gagal."; error.classList.remove("hidden"); } });
-if (byId("add-agenda-btn")) byId("add-agenda-btn").addEventListener("click", () => byId("agenda-modal").classList.remove("hidden"));
-if (byId("close-agenda-modal")) byId("close-agenda-modal").addEventListener("click", () => { byId("agenda-modal").classList.add("hidden"); byId("agenda-form").reset(); });
-if (byId("agenda-form")) byId("agenda-form").addEventListener("submit", async e => { e.preventDefault(); const btn = byId("agenda-submit"); btn.disabled = true; const error = byId("agenda-error"); error.classList.add("hidden"); const row = { nama_santri: byId("agenda-title").value.trim(), tanggal: getIsoForDate(byId("agenda-start").value), status: byId("agenda-color").value, evaluasi: byId("agenda-desc").value.trim(), tipe: "agenda_tahfidz", kehadiran: "", user: window.currentUser.username }; const result = await window.dataSdk.create(row); btn.disabled = false; if (result.isOk) { byId("agenda-modal").classList.add("hidden"); e.target.reset(); initCalendar(); showToast("Agenda tersimpan"); } else { error.textContent = "Gagal."; error.classList.remove("hidden"); } });
+if (byId("add-agenda-btn")) byId("add-agenda-btn").addEventListener("click", () => {
+  editingAgendaRecord_ = null;
+  byId("agenda-form").reset();
+  byId("agenda-form-title").textContent = "Tambah Jadwal Baru";
+  byId("agenda-submit").textContent = "Simpan Jadwal";
+  byId("agenda-modal").classList.remove("hidden");
+});
+if (byId("close-agenda-modal")) byId("close-agenda-modal").addEventListener("click", () => {
+  byId("agenda-modal").classList.add("hidden");
+  byId("agenda-form").reset();
+  editingAgendaRecord_ = null;
+  byId("agenda-form-title").textContent = "Tambah Jadwal Baru";
+  byId("agenda-submit").textContent = "Simpan Jadwal";
+});
+if (byId("agenda-detail-close")) byId("agenda-detail-close").addEventListener("click", closeAgendaDetail_);
+if (byId("agenda-detail-edit")) byId("agenda-detail-edit").addEventListener("click", editSelectedAgenda_);
+if (byId("agenda-detail-delete")) byId("agenda-detail-delete").addEventListener("click", deleteSelectedAgenda_);
+if (byId("agenda-form")) byId("agenda-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = byId("agenda-submit");
+  const error = byId("agenda-error");
+  btn.disabled = true;
+  error.classList.add("hidden");
+  const base = editingAgendaRecord_ ? {...editingAgendaRecord_} : {};
+  const row = Object.assign(base, {
+    nama_santri: byId("agenda-title").value.trim(),
+    tanggal: getIsoForDate(byId("agenda-start").value),
+    status: byId("agenda-color").value,
+    evaluasi: byId("agenda-desc").value.trim(),
+    tipe: "agenda_tahfidz",
+    kehadiran: "",
+    user: window.currentUser.username
+  });
+  try {
+    const result = editingAgendaRecord_
+      ? await window.dataSdk.update(row)
+      : await window.dataSdk.create(row);
+    if (!result || !result.isOk) throw new Error(result && result.message || 'Agenda gagal disimpan.');
+    const wasEditing = !!editingAgendaRecord_;
+    editingAgendaRecord_ = null;
+    byId("agenda-modal").classList.add("hidden");
+    e.target.reset();
+    byId("agenda-form-title").textContent = "Tambah Jadwal Baru";
+    btn.textContent = "Simpan Jadwal";
+    showToast(wasEditing ? "Agenda berhasil diperbarui." : "Agenda tersimpan.");
+    await initCalendar();
+  } catch (ex) {
+    error.textContent = ex.message || "Agenda gagal disimpan.";
+    error.classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // INIT PWA
 if ('serviceWorker' in navigator) {
