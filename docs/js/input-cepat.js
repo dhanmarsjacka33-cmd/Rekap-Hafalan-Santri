@@ -517,7 +517,11 @@ function toggleMode(mode) {
     btnCepat.className = 'btn-main px-4 py-2 text-sm flex items-center gap-2';
     renderInputCepat();
   }
-  if (typeof syncNav === 'function') syncNav('view-input');
+  if (typeof syncNav === 'function' &&
+      document.getElementById('view-input') &&
+      !document.getElementById('view-input').classList.contains('hidden')) {
+    syncNav('view-input');
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
