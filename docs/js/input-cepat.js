@@ -206,7 +206,8 @@ function renderInputCepat() {
       : 'bg-stone-100 text-stone-600';
 
     const card = document.createElement('article');
-    card.className = 'roster-card bg-white border border-stone-200 rounded-xl p-3 sm:p-4 shadow-sm';
+    card.className = 'roster-card bg-white border border-stone-200 rounded-xl p-3 sm:p-4 shadow-sm' +
+      (hasSetoran ? ' sudah-setor' : '');
     card.dataset.studentId = String(student.id || '');
     card.dataset.nama = student.nama || '';
     card.dataset.kelas = student.kelas || '';
@@ -245,7 +246,6 @@ function renderInputCepat() {
       const formTemplate = document.getElementById('quick-form-template');
       if (formTemplate) formHost.appendChild(formTemplate.content.cloneNode(true));
       else formHost.innerHTML = '<div class="quick-form hidden"></div>';
-      prefillQuickCard(card, lastSetoran);
     }
 
     card.querySelector('.btn-open-form').addEventListener('click', () => {
@@ -315,6 +315,13 @@ tipeSel.addEventListener('change', () => {
     ayatInp.max = '';
   }
 });
+
+if (lastSetoran) {
+  prefillQuickCard(card, lastSetoran);
+} else if (quickDefaultJuz) {
+  juzSel.value = quickDefaultJuz;
+  juzSel.dispatchEvent(new Event('change'));
+}
 
 card.querySelector('.btn-simpan').addEventListener('click', async event => {
   const button = event.currentTarget;
