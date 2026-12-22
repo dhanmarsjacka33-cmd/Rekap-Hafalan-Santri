@@ -643,19 +643,40 @@ function authNorm_(value) {
 function userSheetInfo_() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_USERS);
   if (!sheet || sheet.getLastRow() < 2) return null;
-  const values = sheet.getDataRange().getValues();
+
+  const range = sheet.getDataRange();
+  const values = range.getValues();
+  const displayValues = range.getDisplayValues();
   const headers = values[0].map(authNorm_);
-  const index = name => headers.indexOf(authNorm_(name));
+  const findColumn = aliases => {
+    for (const alias of aliases) {
+      const index = headers.indexOf(authNorm_(alias));
+      if (index >= 0) return index;
+    }
+    return -1;
+  };
+
+  // Sheet Users lama dapat memakai nama kolom Password/Kata Sandi
+  // dan Halaqah, sedangkan format baru memakai PIN dan Referensi.
   const columns = {
-    username: index('Username'),
-    pin: index('PIN'),
-    role: index('Role'),
-    reference: index('Referensi')
+    username: findColumn(['Username', 'Nama Pengguna', 'User']),
+    pin: findColumn(['PIN', 'Password', 'Kata Sandi', 'Sandi']),
+    role: findColumn(['Role', 'Peran', 'Hak Akses']),
+    reference: findColumn(['Referensi', 'Halaqah', 'Akses Halaqah', 'Penugasan'])
   };
   if (Object.values(columns).some(i => i < 0)) {
-    throw new Error('Format sheet Users harus memiliki kolom Username, PIN, Role, Referensi.');
+    throw new Error(
+      'Format sheet Users tidak dikenali. Kolom yang didukung: Username, PIN/Password, Role, Referensi/Halaqah.'
+    );
   }
-  return { sheet: sheet, values: values, columns: columns };
+  return { sheet: sheet, values: values, displayValues: displayValues, columns: columns };
+}
+
+function canonicalUserRole_(value) {
+  const role = authNorm_(value);
+  if (role === 'admin' || role === 'administrator') return 'Admin';
+  if (role === 'guru' || role === 'teacher') return 'Guru';
+  return '';
 }
 
 function findUserByUsername_(username) {
@@ -673,7 +694,7 @@ function findUserByUsername_(username) {
 
 function profileFromUserRow_(entry) {
   const c = entry.info.columns;
-  const role = String(entry.row[c.role] || '').trim();
+  const role = canonicalUserRole_(entry.row[c.role]);
   const reference = String(entry.row[c.reference] || '').trim();
   return {
     username: String(entry.row[c.username] || '').trim(),
@@ -895,14 +916,30 @@ function loginRhsUser_(payload) {
     return err('Data akun belum dapat dibaca. Hubungi Admin.');
   }
 
-  const c = entry && entry.info.columns;
-  const valid = !!entry &&
-    String(entry.row[c.pin] == null ? '' : entry.row[c.pin]).trim() === pin &&
-    ['Admin', 'Guru'].includes(String(entry.row[c.role] || '').trim());
-
-  if (!valid) {
+  if (!entry) {
     cache.put(attemptKey, String(attempts + 1), 900);
-    return err('Username atau PIN tidak sesuai.');
+    return err('Akun tidak ditemukan atau username terdaftar lebih dari satu. Periksa sheet Users.', {
+      code: 'ACCOUNT_NOT_UNIQUE'
+    });
+  }
+
+  const c = entry.info.columns;
+  const rawPin = String(entry.row[c.pin] == null ? '' : entry.row[c.pin]).trim();
+  const shownPin = String(entry.info.displayValues[entry.rowIndex - 1][c.pin] || '').trim();
+  // getValues menjaga nilai numerik PIN; getDisplayValues menjaga PIN
+  // yang memiliki format tampilan khusus (misalnya nol di depan).
+  const pinMatches = pin === rawPin || pin === shownPin;
+  const role = canonicalUserRole_(entry.row[c.role]);
+
+  if (!pinMatches) {
+    cache.put(attemptKey, String(attempts + 1), 900);
+    return err('PIN tidak cocok dengan data akun pada sheet Users.', { code: 'PIN_MISMATCH' });
+  }
+  if (!role) {
+    cache.put(attemptKey, String(attempts + 1), 900);
+    return err('Role akun harus Admin atau Guru. Periksa kolom Role pada sheet Users.', {
+      code: 'INVALID_ACCOUNT_ROLE'
+    });
   }
 
   cache.remove(attemptKey);
@@ -930,7 +967,7 @@ function logoutRhsUser_(payload) {
 }
 
 function isAdminUser_(profile) {
-  return !!profile && profile.role === 'Admin';
+  return !!profile && canonicalUserRole_(profile.role) === 'Admin';
 }
 
 function ensureAdminUser_(profile) {
