@@ -291,7 +291,7 @@
           <div class="flex items-center gap-2 mb-2"><div class="relative flex-1"><input type="text" id="search-input-cepat" class="input-base pl-9" placeholder="Cari nama santri..." autocomplete="off" aria-label="Cari nama santri"><i data-lucide="search" class="absolute left-3 top-3 text-stone-400" style="width:16px;height:16px"></i></div><button id="reset-student-filters-mobile" type="button" class="btn-outline text-xs px-3">Reset</button><div class="flex items-center gap-2 bg-white border border-stone-200 rounded-lg px-2 h-11"><label class="text-[11px] font-bold text-stone-500 uppercase" for="global-input-date">Tgl:</label><input type="date" id="global-input-date" class="text-sm font-bold text-emerald-700 outline-none bg-transparent" style="width: 110px;"></div></div>
           <div class="flex items-center justify-between">
             <div class="flex gap-2 overflow-x-auto py-1" style="scrollbar-width: none;"><button class="chip active" data-filter="semua">Semua</button><button class="chip" data-filter="belum">Belum Setor</button><button class="chip" data-filter="sudah">Sudah Setor</button><button class="chip" data-filter="alfa">Alfa</button></div>
-            <div class="flex items-center gap-2"><button id="add-student-btn-mobile" type="button" class="text-xs font-bold text-emerald-700 bg-white border border-emerald-200 px-2 py-2 rounded-lg whitespace-nowrap flex items-center gap-1 shadow-sm"><i data-lucide="user-plus" style="width:14px;height:14px"></i> Santri</button><button id="btn-isi-massal" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200 whitespace-nowrap flex items-center gap-1"><i data-lucide="copy-check" style="width:14px;height:14px"></i> Isi Juz Kosong</button></div>
+            <div class="flex items-center gap-2"><button id="add-student-btn-mobile" type="button" class="text-xs font-bold text-emerald-700 bg-white border border-emerald-200 px-2 py-2 rounded-lg whitespace-nowrap flex items-center gap-1 shadow-sm"><i data-lucide="user-plus" style="width:14px;height:14px"></i> Santri</button><button id="btn-isi-massal" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200 whitespace-nowrap flex items-center gap-1"><i data-lucide="copy-check" style="width:14px;height:14px"></i> Juz Default</button></div>
           </div>
         </div>
         <div id="list-input-cepat" class="space-y-3"></div>
@@ -827,28 +827,52 @@
       <span class="text-xs text-stone-500">Lengkapi bagian yang berubah</span>
     </div>
     <div class="grid grid-cols-2 gap-2">
-      <select class="input-base fm-tipe" aria-label="Tipe modul"><option value="Al-Quran">Al-Qur'an</option><option value="Iqra">Iqra</option></select>
-      <select class="input-base fm-kat" aria-label="Kategori setoran">
-        <option value="Sabaq">Sabaq (Baru)</option>
-        <option value="Sabqi">Sabqi (Ulang)</option>
-        <option value="Manzil">Manzil (Lama)</option>
-      </select>
+      <div>
+        <label class="block text-xs font-semibold text-stone-600 mb-1">Modul</label>
+        <select class="input-base fm-tipe" aria-label="Tipe modul"><option value="Al-Quran">Al-Qur'an</option><option value="Iqra">Iqra</option></select>
+      </div>
+      <div class="fm-kat-wrap">
+        <label class="block text-xs font-semibold text-stone-600 mb-1">Kategori Setoran</label>
+        <select class="input-base fm-kat" aria-label="Kategori setoran">
+          <option value="Sabaq">Sabaq (Baru)</option>
+          <option value="Sabqi">Sabqi (Ulang)</option>
+          <option value="Manzil">Manzil (Lama)</option>
+        </select>
+      </div>
     </div>
     <div class="grid grid-cols-2 gap-2">
-      <select class="input-base fm-juz" aria-label="Juz atau jilid"></select>
-      <select class="input-base fm-surah" aria-label="Surah atau halaman"></select>
+      <div>
+        <label class="fm-juz-label block text-xs font-semibold text-stone-600 mb-1">Juz</label>
+        <select class="input-base fm-juz" aria-label="Juz atau jilid"></select>
+      </div>
+      <div>
+        <label class="fm-surah-label block text-xs font-semibold text-stone-600 mb-1">Surah</label>
+        <select class="input-base fm-surah" aria-label="Surah atau halaman"></select>
+      </div>
     </div>
     <div class="grid grid-cols-2 gap-2">
-      <input type="number" class="input-base fm-ayat" placeholder="Ayat" min="1" aria-label="Ayat">
-      <input type="number" class="input-base fm-baris" placeholder="Jumlah baris" min="1" aria-label="Jumlah baris">
+      <div class="fm-ayat-wrap">
+        <label class="block text-xs font-semibold text-stone-600 mb-1">Ayat</label>
+        <input type="number" class="input-base fm-ayat" placeholder="Nomor ayat" min="1" aria-label="Ayat">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-stone-600 mb-1">Jumlah Baris</label>
+        <input type="number" class="input-base fm-baris" placeholder="Jumlah baris" min="1" aria-label="Jumlah baris">
+      </div>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-      <select class="input-base fm-status" aria-label="Kualitas setoran">
-        <option value="Lancar">Lancar</option>
-        <option value="Perlu Perbaikan">Perlu Perbaikan</option>
-        <option value="Diulang">Diulang</option>
-      </select>
-      <input type="text" class="input-base fm-catatan" placeholder="Catatan (opsional)" aria-label="Catatan">
+      <div>
+        <label class="block text-xs font-semibold text-stone-600 mb-1">Kualitas Setoran</label>
+        <select class="input-base fm-status" aria-label="Kualitas setoran">
+          <option value="Lancar">Lancar</option>
+          <option value="Perlu Perbaikan">Perlu Perbaikan</option>
+          <option value="Diulang">Diulang</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-stone-600 mb-1">Catatan (opsional)</label>
+        <input type="text" class="input-base fm-catatan" placeholder="Catatan singkat" aria-label="Catatan">
+      </div>
     </div>
     <div class="flex gap-2">
       <button type="button" class="btn-outline px-3 text-sm btn-cancel-form">Tutup</button>
@@ -863,9 +887,9 @@
 
 <script src="./js/config.js?v=11"></script>
 <script src="./js/api.js?v=17"></script>
-<script src="./js/app.js?v=25"></script>
+<script src="./js/app.js?v=26"></script>
 <script src="./js/fitur-baru.js?v=14"></script>
-<script src="./js/input-cepat.js?v=19"></script>
+<script src="./js/input-cepat.js?v=20"></script>
 <script src="./js/export-rekap-kelas.js?v=14"></script>
 </body>
 </html>
