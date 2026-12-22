@@ -2444,7 +2444,7 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
   setTimeout(() => {
     byId("report-poster-wrapper").scrollIntoView({behavior: "auto", block: "start"});
   }, 100);
-  alert("✅ Rapor berhasil dibuat!\n\nScroll ke bawah untuk lihat preview, lalu klik 'Cetak Rapor'.");
+  showToast("Rapor berhasil dibuat. Periksa pratinjau di bawah sebelum mencetak.");
   } catch (err) {
     console.error(err);
     alert("❌ ERROR:\n" + err.message + "\n\n" + (err.stack || ""));
