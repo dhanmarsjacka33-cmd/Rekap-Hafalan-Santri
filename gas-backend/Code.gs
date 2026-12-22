@@ -601,7 +601,10 @@ function authorizeAttendanceBatch_(attendances, profile) {
 
     const dateKey = attendanceDateKey_(input.tanggal);
     const status = String(input.kehadiran || '').trim();
-    if (!dateKey || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dateKey)) {
+    const parsedDate = dateKey ? new Date(dateKey + 'T12:00:00') : null;
+    const dateIsValid = !!parsedDate && Number.isFinite(parsedDate.getTime()) &&
+      Utilities.formatDate(parsedDate, Session.getScriptTimeZone(), 'yyyy-MM-dd') === dateKey;
+    if (!dateIsValid || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dateKey)) {
       return err('Presensi baris ' + (i + 1) + ': tanggal tidak valid.');
     }
     if (!['Hadir', 'Izin', 'Sakit', 'Alfa'].includes(status)) {
