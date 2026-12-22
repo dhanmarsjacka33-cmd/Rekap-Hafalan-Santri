@@ -127,14 +127,32 @@ function updateAttendanceDraftUI_() {
   const countEl = byId('attendance-draft-count');
   const saveButton = byId('attendance-draft-save');
   if (!bar || !countEl || !saveButton) return;
+
   const current = attendanceDraftsForDate_();
-  const otherDates = new Set([...attendanceDrafts_.keys()]
-    .map(key => key.split('|')[0]).filter(date => date !== getActiveDate()));
-  countEl.textContent = current.length + ' perubahan belum disimpan' +
-    (otherDates.size ? ' · Ada draft tanggal lain' : '');
-  bar.classList.toggle('hidden', current.length === 0);
-  saveButton.disabled = current.length === 0;
-  saveButton.textContent = 'Simpan ' + current.length + ' Presensi';
+  const allDates = [...new Set([...attendanceDrafts_.keys()].map(key => key.split('|')[0]))].sort();
+  const otherDates = allDates.filter(date => date !== getActiveDate());
+
+  if (!attendanceDrafts_.size) {
+    bar.classList.add('hidden');
+    saveButton.disabled = true;
+    saveButton.textContent = 'Simpan Presensi';
+    return;
+  }
+
+  bar.classList.remove('hidden');
+  if (current.length) {
+    countEl.textContent = current.length + ' perubahan belum disimpan untuk ' + getActiveDate() +
+      (otherDates.length ? ' · Ada draft lain di ' + otherDates.join(', ') : '');
+    saveButton.disabled = false;
+    saveButton.textContent = 'Simpan ' + current.length + ' Presensi';
+  } else {
+    const nextDate = otherDates[0];
+    countEl.textContent = 'Ada ' + attendanceDrafts_.size +
+      ' draft presensi belum disimpan untuk tanggal ' + otherDates.join(', ') +
+      '. Kembali ke tanggal tersebut untuk melanjutkan.';
+    saveButton.disabled = !nextDate;
+    saveButton.textContent = nextDate ? 'Kembali ke ' + nextDate : 'Simpan Presensi';
+  }
 }
 
 function stageAttendanceDraft_(student, status, date = getActiveDate(), savedStatusOverride) {
@@ -160,6 +178,14 @@ function stageAttendanceDraft_(student, status, date = getActiveDate(), savedSta
   }
   persistAttendanceDrafts_();
   updateAttendanceDraftUI_();
+}
+
+function handleAttendanceDraftAction_() {
+  if (attendanceDraftsForDate_().length) return saveAttendanceDrafts_();
+  const otherDates = [...new Set([...attendanceDrafts_.keys()].map(key => key.split('|')[0]))].sort();
+  if (!otherDates.length) return;
+  setActiveInputDate_(otherDates[0]);
+  showToast('Tanggal draft dipulihkan. Periksa daftar lalu tekan Simpan Presensi.');
 }
 
 async function saveAttendanceDrafts_() {
@@ -2667,7 +2693,7 @@ if (byId("print-blanko-btn")) byId("print-blanko-btn").addEventListener("click",
 // GLOBAL EVENT LISTENERS
 if (byId("global-input-date")) byId("global-input-date").addEventListener("change", event => setActiveInputDate_(event.target.value));
 if (byId("global-input-date-roster")) byId("global-input-date-roster").addEventListener("change", event => setActiveInputDate_(event.target.value));
-if (byId("attendance-draft-save")) byId("attendance-draft-save").addEventListener("click", saveAttendanceDrafts_);
+if (byId("attendance-draft-save")) byId("attendance-draft-save").addEventListener("click", handleAttendanceDraftAction_);
 if (byId("f-search")) {
   let studentSearchTimer_ = null;
   byId("f-search").addEventListener("input", () => {
