@@ -406,6 +406,8 @@ if (byId("login-form")) {
         sessionStorage.setItem("rhs_user", JSON.stringify(profile));
         localStorage.removeItem("rhs_user");
         window.currentUser = profile;
+        attendanceDrafts_.clear();
+        try { sessionStorage.removeItem('rhs_attendance_drafts'); } catch (_) {}
         applyRole();
         byId("login-ui").classList.add("hidden");
         byId("main-ui").classList.remove("hidden");
@@ -447,6 +449,7 @@ if (byId("logout-btn")) {
     sessionStorage.removeItem("rhs_session");
     sessionStorage.removeItem("rhs_user");
     sessionStorage.removeItem("rhs_attendance_drafts");
+    attendanceDrafts_.clear();
     localStorage.removeItem("rhs_user");
     window.currentUser = null;
     window.records = [];
@@ -460,6 +463,7 @@ function clearLocalSession_(showLogin = true) {
   sessionStorage.removeItem("rhs_session");
   sessionStorage.removeItem("rhs_user");
   sessionStorage.removeItem("rhs_attendance_drafts");
+  attendanceDrafts_.clear();
   localStorage.removeItem("rhs_user");
   window.currentUser = null;
   window.records = [];
@@ -494,6 +498,8 @@ async function checkAuth() {
       role: validated.role || profile.role,
       halaqah: validated.halaqah || profile.halaqah || ""
     };
+    restoreAttendanceDrafts_();
+    updateAttendanceDraftUI_();
     sessionStorage.setItem("rhs_user", JSON.stringify(window.currentUser));
     applyRole();
     byId("login-ui").classList.add("hidden");
@@ -2739,7 +2745,6 @@ if ('serviceWorker' in navigator) {
 
 // INIT APP
 window.addEventListener("DOMContentLoaded", () => {
-  restoreAttendanceDrafts_();
   setActiveInputDate_(todayKey(), false);
   updateAttendanceDraftUI_();
   if (byId("rekap-bulan-input")) byId("rekap-bulan-input").value = new Date().toISOString().slice(0, 7);
