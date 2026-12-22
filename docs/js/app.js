@@ -399,6 +399,24 @@ if (byId("login-form")) {
   });
 }
 
+if (byId('open-help-btn')) byId('open-help-btn').addEventListener('click', () => byId('help-modal')?.classList.remove('hidden'));
+if (byId('close-help-btn')) byId('close-help-btn').addEventListener('click', () => byId('help-modal')?.classList.add('hidden'));
+if (byId('help-go-input')) byId('help-go-input').addEventListener('click', () => {
+  byId('help-modal')?.classList.add('hidden');
+  byId('nav-input')?.click();
+  setTimeout(() => byId('mode-cepat-btn')?.click(), 60);
+});
+if (byId('help-go-presensi')) byId('help-go-presensi').addEventListener('click', () => {
+  byId('help-modal')?.classList.add('hidden');
+  byId('nav-input')?.click();
+  setTimeout(() => byId('mode-roster-btn')?.click(), 60);
+});
+if (byId('help-go-laporan')) byId('help-go-laporan').addEventListener('click', () => {
+  byId('help-modal')?.classList.add('hidden');
+  byId('nav-laporan')?.click();
+  setTimeout(() => window.goReportSection('section-rapor-santri', 'lap-1'), 60);
+});
+
 if (byId("logout-btn")) {
   byId("logout-btn").addEventListener("click", async () => {
     try { await window.dataSdk.logout(); } catch (e) { /* token tetap dihapus lokal */ }
@@ -948,18 +966,27 @@ async function renderCharts(hadir, sakit, izin, alfa, belumDiisi, lancar, perbai
 }
 
 function updateDashboardConnectionStatus() {
+  const online = typeof navigator === "undefined" ? true : !!navigator.onLine;
   const badge = byId("dash-connection-status");
   const dot = byId("dash-connection-dot");
   const label = byId("dash-connection-label");
-  if (!badge || !dot || !label) return;
-  const online = typeof navigator === "undefined" ? true : !!navigator.onLine;
-  label.textContent = online ? "Online" : "Offline";
-  badge.className = online
-    ? "inline-flex items-center gap-2 bg-[#26372d] rounded-full px-3 py-2 text-xs font-semibold text-emerald-200"
-    : "inline-flex items-center gap-2 bg-rose-950/70 rounded-full px-3 py-2 text-xs font-semibold text-rose-200";
-  dot.className = online
-    ? "w-2 h-2 rounded-full bg-emerald-400"
-    : "w-2 h-2 rounded-full bg-rose-400";
+  if (badge && dot && label) {
+    label.textContent = online ? "Online" : "Offline";
+    badge.className = online
+      ? "inline-flex items-center gap-2 bg-[#26372d] rounded-full px-3 py-2 text-xs font-semibold text-emerald-200"
+      : "inline-flex items-center gap-2 bg-rose-950/70 rounded-full px-3 py-2 text-xs font-semibold text-rose-200";
+    dot.className = online ? "w-2 h-2 rounded-full bg-emerald-400" : "w-2 h-2 rounded-full bg-rose-400";
+  }
+  const inputBadge = byId("input-connection-status");
+  if (inputBadge) {
+    inputBadge.className = online
+      ? "inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-800 px-2.5 py-1 text-xs font-semibold"
+      : "inline-flex items-center gap-1.5 rounded-full bg-rose-50 text-rose-800 px-2.5 py-1 text-xs font-semibold";
+    const dotEl = inputBadge.querySelector("span:first-child");
+    const labelEl = inputBadge.querySelector(".connection-label");
+    if (dotEl) dotEl.className = online ? "w-2 h-2 rounded-full bg-emerald-500" : "w-2 h-2 rounded-full bg-rose-500";
+    if (labelEl) labelEl.textContent = online ? "Online" : "Offline";
+  }
 }
 window.addEventListener("online", updateDashboardConnectionStatus);
 window.addEventListener("offline", updateDashboardConnectionStatus);
