@@ -34,10 +34,14 @@ function buildQuickActivityIndex(records, targetDate) {
   return index;
 }
 
-function quickStateForStudent(student, index) {
+function quickStateForStudent(student, index, activeNameCounts) {
   const idKey = student && student.id ? 'id:' + String(student.id).trim() : '';
-  const nameKey = 'name:' + normalizeStudentKey(student && student.nama);
-  const states = [idKey ? index.get(idKey) : null, index.get(nameKey)].filter(Boolean);
+  const normalizedName = normalizeStudentKey(student && student.nama);
+  const nameKey = 'name:' + normalizedName;
+  const nameIsUnique = activeNameCounts
+    ? activeNameCounts.get(normalizedName) === 1
+    : studentList().filter(item => normalizeStudentKey(item.nama) === normalizedName).length === 1;
+  const states = [idKey ? index.get(idKey) : null, nameIsUnique ? index.get(nameKey) : null].filter(Boolean);
   const state = { hasSetoranToday: false, attendanceToday: null, lastSetoran: null };
   states.forEach(item => {
     state.hasSetoranToday = state.hasSetoranToday || item.hasSetoranToday;
@@ -100,10 +104,15 @@ function renderInputCepat() {
   const targetDate = getActiveDate();
   const recentExamData = buildRecentExamMap(14);
   const activityIndex = buildQuickActivityIndex(window.records || [], targetDate);
+  const activeNameCounts = new Map();
+  studentList().forEach(student => {
+    const key = normalizeStudentKey(student.nama);
+    activeNameCounts.set(key, (activeNameCounts.get(key) || 0) + 1);
+  });
   const students = filteredStudents().filter(student => {
     const name = String(student.nama || '').toLocaleLowerCase('id');
     if (searchQuery && !name.includes(searchQuery)) return false;
-    const state = quickStateForStudent(student, activityIndex);
+    const state = quickStateForStudent(student, activityIndex, activeNameCounts);
     const attendance = state.attendanceToday ? state.attendanceToday.kehadiran : '';
     const excused = ['Alfa', 'Izin', 'Sakit'].includes(attendance);
     if (filterMode === 'belum') return !state.hasSetoranToday && !excused;
@@ -120,7 +129,7 @@ function renderInputCepat() {
   }
 
   pageStudents.forEach((student, index) => {
-    const state = quickStateForStudent(student, activityIndex);
+    const state = quickStateForStudent(student, activityIndex, activeNameCounts);
     const hasSetoran = state.hasSetoranToday;
     let lastSetoran = state.lastSetoran;
     const attendance = hasSetoran ? 'Hadir' : (state.attendanceToday ? state.attendanceToday.kehadiran : '');
