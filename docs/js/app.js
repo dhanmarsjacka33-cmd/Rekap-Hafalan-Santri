@@ -176,9 +176,12 @@ if (byId("login-form")) {
 
     try {
       const res = await window.dataSdk.login(u, p);
-      if (res.isOk) {
-        window.currentUser = res;
-        localStorage.setItem('rhs_user', JSON.stringify(res));
+      if (res.isOk && res.sessionToken) {
+        const profile = { username: res.username, role: res.role, halaqah: res.halaqah || "" };
+        sessionStorage.setItem("rhs_session", res.sessionToken);
+        sessionStorage.setItem("rhs_user", JSON.stringify(profile));
+        localStorage.removeItem("rhs_user");
+        window.currentUser = profile;
         applyRole();
         byId("login-ui").classList.add("hidden");
         byId("main-ui").classList.remove("hidden");
@@ -197,28 +200,67 @@ if (byId("login-form")) {
 }
 
 if (byId("logout-btn")) {
-  byId("logout-btn").addEventListener("click", () => {
-    localStorage.removeItem('rhs_user');
+  byId("logout-btn").addEventListener("click", async () => {
+    try { await window.dataSdk.logout(); } catch (e) { /* token tetap dihapus lokal */ }
+    sessionStorage.removeItem("rhs_session");
+    sessionStorage.removeItem("rhs_user");
+    localStorage.removeItem("rhs_user");
     window.currentUser = null;
+    window.records = [];
+    window.masterSantri = [];
+    window.masterHalaqah = [];
     location.reload();
   });
 }
 
-function checkAuth() {
-  const saved = localStorage.getItem('rhs_user');
-  if (saved) {
-    try {
-      window.currentUser = JSON.parse(saved);
-      applyRole();
-      byId("login-ui").classList.add("hidden");
-      byId("main-ui").classList.remove("hidden");
-      initAppData();
-    } catch(e) {
-      localStorage.removeItem('rhs_user');
-      byId("login-ui").classList.remove("hidden");
+function clearLocalSession_(showLogin = true) {
+  sessionStorage.removeItem("rhs_session");
+  sessionStorage.removeItem("rhs_user");
+  localStorage.removeItem("rhs_user");
+  window.currentUser = null;
+  window.records = [];
+  window.masterSantri = [];
+  window.masterHalaqah = [];
+  if (byId("main-ui")) byId("main-ui").classList.add("hidden");
+  if (showLogin && byId("login-ui")) byId("login-ui").classList.remove("hidden");
+}
+
+window.addEventListener("rhs:auth-expired", () => {
+  clearLocalSession_(true);
+  if (typeof showToast === "function") showToast("Sesi berakhir. Silakan login kembali.", true);
+});
+
+async function checkAuth() {
+  const saved = sessionStorage.getItem("rhs_user");
+  const token = sessionStorage.getItem("rhs_session");
+  localStorage.removeItem("rhs_user"); // identitas di localStorage bukan bukti autentikasi
+  if (!saved || !token) {
+    clearLocalSession_(true);
+    return;
+  }
+  try {
+    const profile = JSON.parse(saved);
+    const validated = await window.dataSdk.validateSession();
+    if (!validated.isOk) {
+      clearLocalSession_(true);
+      return;
     }
-  } else {
-    byId("login-ui").classList.remove("hidden");
+    window.currentUser = {
+      username: validated.username || profile.username,
+      role: validated.role || profile.role,
+      halaqah: validated.halaqah || profile.halaqah || ""
+    };
+    sessionStorage.setItem("rhs_user", JSON.stringify(window.currentUser));
+    applyRole();
+    byId("login-ui").classList.add("hidden");
+    byId("main-ui").classList.remove("hidden");
+    initAppData();
+  } catch (e) {
+    clearLocalSession_(true);
+    if (byId("login-error")) {
+      byId("login-error").textContent = "Sesi login tidak valid. Silakan masuk kembali.";
+      byId("login-error").classList.remove("hidden");
+    }
   }
 }
 
@@ -465,7 +507,16 @@ function filteredStudents() {
 }
 
 // ROSTER & STATS
-function attendanceFor(student) { const targetDate = getActiveDate(); const m = activityRecords().filter(r => dateKey(r.tanggal) === targetDate && recordBelongsToStudentInCurrentHalaqah(r, student)); if (m.some(r => r.tipe === "setoran_kehadiran")) return "Hadir"; return m.find(r => r.tipe === "kehadiran")?.kehadiran || "Alfa"; }
+function attendanceFor(student) {
+  const targetDate = getActiveDate();
+  const records = activityRecords().filter(r =>
+    dateKey(r.tanggal) === targetDate &&
+    recordBelongsToStudentInCurrentHalaqah(r, student)
+  );
+  if (records.some(r => r.tipe === "setoran_kehadiran")) return "Hadir";
+  const attendance = records.filter(r => r.tipe === "kehadiran").slice(-1)[0];
+  return attendance ? String(attendance.kehadiran || "") : "";
+}
 function renderRoster() {
   const students = filteredStudents();
   const list = byId("roster-list");
@@ -503,7 +554,33 @@ function renderRoster() {
     list.appendChild(node);
   });
 }
-async function saveAttendance(student, input) { const isoDate = getIsoForDate(getActiveDate()); const payload = { santri_id: student.id, nama_santri: student.nama, kelas: student.kelas, halaqah: getHalaqahName(student), tanggal: isoDate, tipe: "kehadiran", kehadiran: input.value, user: window.currentUser.username }; input.disabled = true; await window.dataSdk.bulkAttendance([payload]); input.disabled = false; }
+async function saveAttendance(student, input) {
+  if (!input.value) {
+    showToast("Pilih status kehadiran terlebih dahulu. Belum Diisi bukan status yang disimpan.", true);
+    input.focus();
+    return;
+  }
+  const row = input.closest("tr");
+  const button = row ? row.querySelector(".save-attendance") : null;
+  const oldLabel = button ? button.textContent : "";
+  const payload = {
+    santri_id: student.id, nama_santri: student.nama, kelas: student.kelas,
+    halaqah: getHalaqahName(student), tanggal: getIsoForDate(getActiveDate()),
+    tipe: "kehadiran", kehadiran: input.value
+  };
+  input.disabled = true;
+  if (button) { button.disabled = true; button.textContent = "Menyimpan..."; }
+  try {
+    const result = await window.dataSdk.bulkAttendance([payload]);
+    if (result.isOk) showToast("Presensi " + input.value + " tersimpan.");
+    else showToast(result.message || "Presensi gagal disimpan.", true);
+  } catch (error) {
+    showToast("Koneksi gagal saat menyimpan presensi.", true);
+  } finally {
+    input.disabled = false;
+    if (button) { button.disabled = false; button.textContent = oldLabel || "Presensi"; }
+  }
+}
 
 window.openSetoran = function(student) {
   selectedStudent = student; byId("selected-student").textContent = student.nama; byId("selected-meta").textContent = `${getHalaqahName(student)} · Kelas ${student.kelas}`; byId("f-tanggal-setoran").value = getActiveDate(); byId("ujian-panel").classList.add("hidden"); byId("setoran-panel").classList.remove("hidden"); const sel = byId("f-tipe-setoran"); if (sel) { sel.value = "Al-Quran"; sel.dispatchEvent(new Event("change")); } byId("setoran-panel").scrollIntoView({behavior: "smooth", block: "start"}); if (typeof window.renderPanelRiwayat === 'function') window.renderPanelRiwayat(student);
