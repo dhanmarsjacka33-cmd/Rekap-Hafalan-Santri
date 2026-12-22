@@ -575,17 +575,18 @@ function authorizeAttendanceBatch_(attendances, profile) {
     const input = attendances[i] || {};
     const suppliedId = String(input.santri_id || input.santriId || '').trim();
     const idMatches = suppliedId ? (masterIndex.byId.get(suppliedId) || []) : [];
-    let student = idMatches.length === 1 ? idMatches[0] : null;
+    let student = null;
 
-    if (!student) {
+    if (suppliedId) {
+      // A supplied stable ID must resolve exactly once. Do not silently
+      // redirect a bad ID to a different santri merely because the name matches.
+      if (idMatches.length === 1) student = idMatches[0];
+    } else {
       const nameKey = authNorm_(input.nama_santri);
       student = nameKey ? masterIndex.uniqueActiveByName.get(nameKey) || null : null;
     }
 
-    if (!student ||
-        authNorm_(student.status || 'Aktif') !== 'aktif' ||
-        (suppliedId && idMatches.length > 1) ||
-        (suppliedId && idMatches.length === 0 && !student)) {
+    if (!student || authNorm_(student.status || 'Aktif') !== 'aktif') {
       return err('Presensi baris ' + (i + 1) +
         ': identitas santri tidak ditemukan secara unik atau santri tidak aktif. Tidak ada perubahan yang diterapkan.', {
           code: 'INVALID_STUDENT'
