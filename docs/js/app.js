@@ -180,6 +180,12 @@ function stageAttendanceDraft_(student, status, date = getActiveDate(), savedSta
   updateAttendanceDraftUI_();
 }
 
+window.addEventListener('beforeunload', event => {
+  if (!attendanceDrafts_.size) return;
+  event.preventDefault();
+  event.returnValue = 'Ada draft presensi yang belum disimpan.';
+});
+
 function handleAttendanceDraftAction_() {
   if (attendanceDraftsForDate_().length) return saveAttendanceDrafts_();
   const otherDates = [...new Set([...attendanceDrafts_.keys()].map(key => key.split('|')[0]))].sort();
