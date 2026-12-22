@@ -575,6 +575,21 @@
         </div>
       </div>
 
+      
+
+      
+    </div>
+
+    <div id="view-guru" class="space-y-6 hidden soft-enter pb-24">
+      <section class="canva-card rounded-2xl p-5 shadow-sm">
+        <div class="mb-4"><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">PUSAT ADMINISTRASI</p><h2 class="text-2xl font-bold mt-1">Administrasi Lembaga</h2><p class="text-sm text-stone-500 mt-1">Kelola data santri, struktur halaqah, akun, dan pemeriksaan perubahan.</p></div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button type="button" class="btn-outline min-h-[72px] flex-col gap-1" onclick="goAdminArea('lap-3','admin-student-section')"><i data-lucide="users" style="width:20px;height:20px"></i><span>Data Santri</span></button>
+          <button type="button" class="btn-outline min-h-[72px] flex-col gap-1" onclick="goAdminArea('lap-3','admin-structure-section')"><i data-lucide="layers" style="width:20px;height:20px"></i><span>Kelas & Halaqah</span></button>
+          <button type="button" class="btn-outline min-h-[72px] flex-col gap-1" onclick="goAdminArea('lap-3','admin-account-section')"><i data-lucide="key-round" style="width:20px;height:20px"></i><span>Pengguna & Akses</span></button>
+          <button type="button" class="btn-outline min-h-[72px] flex-col gap-1" onclick="goAdminArea('lap-4','audit-log-section')"><i data-lucide="clipboard-list" style="width:20px;height:20px"></i><span>Audit Log</span></button>
+        </div>
+      </section>
       <div id="lap-3" class="space-y-6 hidden">
         <section id="admin-student-section" class="canva-card rounded-2xl p-5 shadow-sm">
           <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5"><div><h2 class="text-xl font-bold">Manajemen Santri</h2><p class="text-stone-500 text-sm mt-1">Daftar seluruh santri aktif.</p></div><div class="flex gap-2"><button id="import-csv-btn" type="button" class="btn-outline px-4 py-2.5 font-semibold inline-flex gap-2 items-center justify-center text-emerald-700 border-emerald-200"><i data-lucide="file-spreadsheet" style="width:17px;height:17px"></i> Import CSV</button><button id="add-student-admin" type="button" class="canva-button rounded-lg px-4 py-2.5 font-semibold inline-flex gap-2 items-center justify-center"><i data-lucide="user-plus" style="width:17px;height:17px"></i> Tambah Santri</button></div></div>
@@ -610,25 +625,12 @@
           </div>
         </section>
       </div>
-
       <div id="lap-4" class="space-y-6 hidden">
         <section id="audit-log-section" class="canva-card rounded-2xl p-5 shadow-sm">
           <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-bold">Audit Log</h2><button id="refresh-audit-btn" class="btn-outline text-xs px-3 py-1.5"><i data-lucide="refresh-cw" class="inline" style="width:14px;height:14px"></i> Refresh</button></div>
           <div class="overflow-x-auto rounded-xl border border-[#e4dccb] max-h-[600px]"><table class="w-full min-w-[640px] text-sm text-left"><thead class="bg-stone-100 text-stone-700 sticky top-0 z-10"><tr><th class="px-4 py-2 font-semibold border-b w-32">Waktu</th><th class="px-4 py-2 font-semibold border-b w-32">User</th><th class="px-4 py-2 font-semibold border-b w-40">Aksi</th><th class="px-4 py-2 font-semibold border-b">Detail</th></tr></thead><tbody id="audit-log-list" class="bg-white"></tbody></table></div>
         </section>
       </div>
-    </div>
-
-    <div id="view-guru" class="space-y-6 hidden soft-enter pb-24">
-      <section class="canva-card rounded-2xl p-5 shadow-sm">
-        <div class="mb-4"><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">PUSAT ADMINISTRASI</p><h2 class="text-2xl font-bold mt-1">Administrasi Lembaga</h2><p class="text-sm text-stone-500 mt-1">Kelola data santri, struktur halaqah, akun, dan pemeriksaan perubahan.</p></div>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <button type="button" class="btn-outline min-h-[72px] flex-col gap-1" onclick="goAdminArea('lap-3','admin-student-section')"><i data-lucide="users" style="width:20px;height:20px"></i><span>Data Santri</span></button>
-          <button type="button" class="btn-outline min-h-[72px] flex-col gap-1" onclick="goAdminArea('lap-3','admin-structure-section')"><i data-lucide="layers" style="width:20px;height:20px"></i><span>Kelas & Halaqah</span></button>
-          <button type="button" class="btn-outline min-h-[72px] flex-col gap-1" onclick="goAdminArea('lap-3','admin-account-section')"><i data-lucide="key-round" style="width:20px;height:20px"></i><span>Pengguna & Akses</span></button>
-          <button type="button" class="btn-outline min-h-[72px] flex-col gap-1" onclick="goAdminArea('lap-4','audit-log-section')"><i data-lucide="clipboard-list" style="width:20px;height:20px"></i><span>Audit Log</span></button>
-        </div>
-      </section>
       <section class="canva-card rounded-2xl p-5 shadow-sm">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
           <div><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Pemantauan Koordinator</p><h2 class="text-2xl font-bold mt-1">Aktivitas Pengisian Halaqah</h2><p class="text-sm text-stone-500 mt-1">Indikator berdasarkan pengisian setoran hafalan atau nilai ujian santri di setiap halaqah.</p></div>
