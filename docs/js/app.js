@@ -45,7 +45,98 @@ function showToast(message, isError = false, undoId = null) {
 
 const todayKey = () => new Date().toLocaleDateString("en-CA");
 const dateKey = v => v ? new Date(v).toLocaleDateString("en-CA") : "";
-const getActiveDate = () => { const el = byId("global-input-date") || byId("global-input-date-roster"); return el && el.value ? el.value : todayKey(); };
+let activeInputDate_ = todayKey();
+const attendanceDrafts_ = new Map();
+
+const getActiveDate = () => activeInputDate_ || todayKey();
+
+function setActiveInputDate_(value, rerender = true) {
+  const next = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : todayKey();
+  activeInputDate_ = next;
+  ['global-input-date', 'global-input-date-roster'].forEach(id => {
+    const control = byId(id);
+    if (control && control.value !== next) control.value = next;
+  });
+  if (rerender) {
+    if (typeof renderRoster === 'function') renderRoster();
+    if (typeof renderStats === 'function') renderStats();
+    if (typeof window.renderInputCepat === 'function') window.renderInputCepat();
+    updateAttendanceDraftUI_();
+  }
+  return next;
+}
+
+function attendanceDraftKey_(student, date) {
+  const identity = student && student.id
+    ? 'id:' + String(student.id)
+    : 'name:' + normalizeStudentKey(student && student.nama);
+  return String(date || getActiveDate()) + '|' + identity;
+}
+
+function attendanceDraftsForDate_(date = getActiveDate()) {
+  return [...attendanceDrafts_.entries()]
+    .filter(([key]) => key.startsWith(String(date) + '|'))
+    .map(([key, payload]) => ({key, payload}));
+}
+
+function updateAttendanceDraftUI_() {
+  const bar = byId('attendance-draft-bar');
+  const countEl = byId('attendance-draft-count');
+  const saveButton = byId('attendance-draft-save');
+  if (!bar || !countEl || !saveButton) return;
+  const current = attendanceDraftsForDate_();
+  const otherDates = new Set([...attendanceDrafts_.keys()]
+    .map(key => key.split('|')[0]).filter(date => date !== getActiveDate()));
+  countEl.textContent = current.length + ' perubahan belum disimpan' +
+    (otherDates.size ? ' · Ada draft tanggal lain' : '');
+  bar.classList.toggle('hidden', current.length === 0);
+  saveButton.disabled = current.length === 0;
+  saveButton.textContent = 'Simpan ' + current.length + ' Presensi';
+}
+
+function stageAttendanceDraft_(student, status, date = getActiveDate()) {
+  const key = attendanceDraftKey_(student, date);
+  const dailyIndex = buildDailyActivityIndex_(activityRecords(), date);
+  const savedStatus = attendanceFor(student, dailyIndex);
+  if (!status) {
+    attendanceDrafts_.delete(key);
+  } else if (status === savedStatus) {
+    attendanceDrafts_.delete(key);
+  } else {
+    attendanceDrafts_.set(key, {
+      __date: date,
+      santri_id: student.id || '',
+      nama_santri: student.nama,
+      kelas: student.kelas || '',
+      halaqah: getHalaqahName(student),
+      tanggal: getIsoForDate(date),
+      tipe: 'kehadiran',
+      kehadiran: status
+    });
+  }
+  updateAttendanceDraftUI_();
+}
+
+async function saveAttendanceDrafts_() {
+  const current = attendanceDraftsForDate_();
+  if (!current.length) return;
+  const payloads = current.map(item => item.payload);
+  const button = byId('attendance-draft-save');
+  const original = button ? button.textContent : '';
+  if (button) { button.disabled = true; button.textContent = 'Menyimpan...'; }
+  try {
+    const result = await window.dataSdk.bulkAttendance(payloads, true);
+    if (!result || !result.isOk) throw new Error(result && result.message || 'Presensi gagal disimpan.');
+    current.forEach(item => attendanceDrafts_.delete(item.key));
+    showToast(result.message || payloads.length + ' perubahan presensi berhasil disimpan.');
+    await refreshData();
+    updateAttendanceDraftUI_();
+  } catch (error) {
+    showToast(error.message || 'Koneksi gagal saat menyimpan presensi.', true);
+    if (button) { button.disabled = false; button.textContent = original || 'Simpan Presensi'; }
+  }
+}
+
 const getIsoForDate = (dateStr) => { const d = new Date(dateStr); d.setHours(12, 0, 0, 0); return d.toISOString(); };
 
 function buildRecentExamMap(days = 14) {
@@ -397,13 +488,10 @@ function syncNav(targetView) {
     }
   });
   bottomNavBtns.forEach(b => {
-    const isActive = b.getAttribute('onclick').includes(targetView);
-    b.classList.remove('text-emerald-600');
-    b.classList.add('text-stone-400');
-    if (isActive) {
-      b.classList.add('text-emerald-600');
-      b.classList.remove('text-stone-400');
-    }
+    const isActive = b.dataset.target === targetView;
+    b.classList.toggle('text-emerald-600', isActive);
+    b.classList.toggle('text-stone-400', !isActive);
+    b.setAttribute('aria-current', isActive ? 'page' : 'false');
   });
 }
 
@@ -649,8 +737,38 @@ function renderRoster() {
       examBadge.textContent = "Belum Ujian · 14 hari";
     }
     node.querySelector(".row-class").textContent = `Kelas ${student.kelas}`;
-    const att = node.querySelector(".row-attendance"); att.value = attendanceFor(student, dailyIndex);
-    node.querySelector(".save-attendance").addEventListener("click", () => saveAttendance(student, att));
+    const att = node.querySelector(".row-attendance");
+    const draftKey = attendanceDraftKey_(student, targetDate);
+    const savedStatus = attendanceFor(student, dailyIndex);
+    att.value = attendanceDrafts_.has(draftKey)
+      ? attendanceDrafts_.get(draftKey).kehadiran
+      : savedStatus;
+    const draftLabel = node.querySelector(".attendance-row-draft");
+    const markDraft = () => {
+      if (!att.value && savedStatus) {
+        showToast('Status yang sudah tersimpan tidak dapat dikosongkan. Pilih Hadir, Izin, Sakit, atau Alfa.', true);
+        att.value = savedStatus;
+        return;
+      }
+      stageAttendanceDraft_(student, att.value, targetDate);
+      const isDirty = attendanceDrafts_.has(draftKey);
+      if (draftLabel) {
+        draftLabel.textContent = isDirty ? 'Draft' : (savedStatus ? 'Tersimpan' : 'Belum diisi');
+        draftLabel.className = isDirty
+          ? 'attendance-row-draft inline-flex rounded-full bg-amber-100 text-amber-800 px-2 py-1 text-xs font-bold'
+          : 'attendance-row-draft inline-flex rounded-full bg-stone-100 text-stone-500 px-2 py-1 text-xs font-semibold';
+      }
+      node.classList.toggle('attendance-row-dirty', isDirty);
+    };
+    att.addEventListener('change', markDraft);
+    if (draftLabel) {
+      const dirty = attendanceDrafts_.has(draftKey);
+      draftLabel.textContent = dirty ? 'Draft' : (savedStatus ? 'Tersimpan' : 'Belum diisi');
+      draftLabel.className = dirty
+        ? 'attendance-row-draft inline-flex rounded-full bg-amber-100 text-amber-800 px-2 py-1 text-xs font-bold'
+        : 'attendance-row-draft inline-flex rounded-full bg-stone-100 text-stone-500 px-2 py-1 text-xs font-semibold';
+    }
+    node.classList.toggle('attendance-row-dirty', attendanceDrafts_.has(draftKey));
     node.querySelector(".open-setoran").addEventListener("click", () => window.openSetoran(student));
     node.querySelector(".open-ujian").addEventListener("click", () => openUjian(student));
     node.querySelector(".edit-student").addEventListener("click", () => openProfileModal("student", student));
@@ -793,7 +911,9 @@ function renderDashboardFollowups(items) {
     list.innerHTML = '<p class="text-sm text-emerald-700 py-3">Semua santri pada filter ini sudah memiliki catatan hari ini.</p>';
     return;
   }
-  items.slice(0, 6).forEach(item => {
+  const showAll = !!window.dashboardFollowupsShowAll;
+  const visibleItems = showAll ? items : items.slice(0, 6);
+  visibleItems.forEach(item => {
     const row = document.createElement("div");
     row.className = "flex items-center justify-between gap-3 border-b border-stone-100 py-3 last:border-0";
     const detail = document.createElement("div");
@@ -812,16 +932,27 @@ function renderDashboardFollowups(items) {
     action.textContent = "Input";
     action.addEventListener("click", () => {
       byId("nav-input")?.click();
-      setTimeout(() => window.openSetoran && window.openSetoran(item.student), 100);
+      setTimeout(() => {
+        if (typeof window.openQuickInputForStudent === 'function') {
+          window.openQuickInputForStudent(item.student);
+        } else if (window.openSetoran) {
+          window.openSetoran(item.student);
+        }
+      }, 140);
     });
     row.append(detail, action);
     list.appendChild(row);
   });
   if (items.length > 6) {
-    const more = document.createElement("p");
-    more.className = "text-xs text-stone-500 pt-2";
-    more.textContent = "Dan " + (items.length - 6) + " santri lainnya dalam filter ini.";
-    list.appendChild(more);
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "btn-outline w-full text-sm mt-2";
+    toggle.textContent = showAll ? "Tampilkan lebih sedikit" : "Lihat semua " + items.length + " santri";
+    toggle.addEventListener("click", () => {
+      window.dashboardFollowupsShowAll = !showAll;
+      renderDashboardFollowups(items);
+    });
+    list.appendChild(toggle);
   }
 }
 
@@ -872,12 +1003,16 @@ function renderStats() {
     if (r.santri_id) return selectedStudentIds.has(String(r.santri_id));
     return students.some(s => recordBelongsToStudent(r, s));
   });
+  stats.alfaIzinSakit = stats.alfa + stats.izin + stats.sakit;
   const progress = students.length ? Math.round(stats.sudahSetor / students.length * 100) : 0;
   window.dashboardStats = Object.assign({}, stats, { ujian: allUjian });
 
   if (byId("stat-santri")) byId("stat-santri").textContent = students.length;
   if (byId("stat-hadir")) byId("stat-hadir").textContent = stats.sudahSetor;
   if (byId("stat-belum-setor")) byId("stat-belum-setor").textContent = Math.max(0, students.length - stats.sudahSetor);
+  if (byId("stat-alfa-izin-sakit")) byId("stat-alfa-izin-sakit").textContent = stats.alfaIzinSakit;
+  if (byId("stat-alfa-izin-sakit-detail")) byId("stat-alfa-izin-sakit-detail").textContent =
+    'Alfa ' + stats.alfa + ' · Izin ' + stats.izin + ' · Sakit ' + stats.sakit;
   if (byId("stat-progres")) byId("stat-progres").textContent = progress + "%";
   if (byId("stat-baris")) byId("stat-baris").textContent = stats.totalBaris;
   if (byId("dash-date")) byId("dash-date").textContent = new Date(targetDate + "T12:00:00").toLocaleDateString("id-ID", {
@@ -1787,7 +1922,7 @@ if (byId("import-form")) byId("import-form").addEventListener("submit", async e 
     reader.readAsText(file);
 });
 
-async function applyBulkAttendanceStatus_(status, button) {
+function applyBulkAttendanceStatus_(status, button) {
   const students = filteredStudents();
   if (!students.length) {
     showToast("Tidak ada santri pada filter yang dipilih.", true);
@@ -1795,30 +1930,30 @@ async function applyBulkAttendanceStatus_(status, button) {
   }
   const date = getActiveDate();
   const hallLabel = byId("f-halaqah").value || "semua Halaqah yang diizinkan";
-  if (!confirm("Tandai " + students.length + " santri sebagai " + status +
-      " pada " + hallLabel + " untuk tanggal " + date + "?")) return;
+  if (!confirm("Buat draft status " + status + " untuk " + students.length +
+      " santri pada " + hallLabel + " tanggal " + date + "? Perubahan belum dikirim ke server sampai tombol Simpan Presensi ditekan.")) return;
 
-  const original = button.innerHTML;
-  button.disabled = true;
-  button.innerHTML = '<i data-lucide="loader-2" class="animate-spin" style="width:16px;height:16px"></i> Menyimpan...';
-  if (window.lucide) lucide.createIcons();
-  try {
-    const isoDate = getIsoForDate(date);
-    const payloads = students.map(student => ({
-      santri_id: student.id, nama_santri: student.nama, kelas: student.kelas,
-      halaqah: getHalaqahName(student), tanggal: isoDate,
-      tipe: "kehadiran", kehadiran: status
-    }));
-    const result = await window.dataSdk.bulkAttendance(payloads);
-    if (result.isOk) showToast(result.message || status + " tersimpan untuk " + students.length + " santri.");
-    else showToast(result.message || "Presensi massal gagal disimpan.", true);
-  } catch (error) {
-    showToast(error.message || "Koneksi gagal saat menyimpan presensi.", true);
-  } finally {
-    button.disabled = false;
-    button.innerHTML = original;
-    if (window.lucide) lucide.createIcons();
-  }
+  const dailyIndex = buildDailyActivityIndex_(activityRecords(), date);
+  students.forEach(student => {
+    const current = attendanceFor(student, dailyIndex);
+    if (current === status) return;
+    stageAttendanceDraft_(student, status, date);
+    const row = Array.from(document.querySelectorAll('#roster-list tr')).find(item =>
+      item.querySelector('.row-name')?.textContent === student.nama
+    );
+    if (row) {
+      const select = row.querySelector('.row-attendance');
+      if (select) select.value = status;
+      const label = row.querySelector('.attendance-row-draft');
+      if (label) {
+        label.textContent = 'Draft';
+        label.className = 'attendance-row-draft inline-flex rounded-full bg-amber-100 text-amber-800 px-2 py-1 text-xs font-bold';
+      }
+      row.classList.add('attendance-row-dirty');
+    }
+  });
+  updateAttendanceDraftUI_();
+  showToast('Draft ' + status + ' dibuat untuk daftar yang sedang difilter. Tekan Simpan Presensi untuk menyimpan.');
 }
 if (byId("btn-hadir-semua")) byId("btn-hadir-semua").addEventListener("click", function() {
   applyBulkAttendanceStatus_("Hadir", this);
@@ -2243,9 +2378,23 @@ if (byId("print-leaderboard-btn")) byId("print-leaderboard-btn").addEventListene
 if (byId("print-blanko-btn")) byId("print-blanko-btn").addEventListener("click", () => { const students = filteredStudents(); if (students.length === 0) return alert("Tidak ada santri pada filter ini."); const halaqahName = byId("f-halaqah").value || "Semua Halaqah"; let guruName = "-"; if (halaqahName !== "Semua Halaqah") { const hData = halaqahList().find(h => h.nama === halaqahName); if (hData) guruName = hData.guru; } let rowsHtml = ""; students.forEach((s, i) => { rowsHtml += `<tr><td>${i+1}</td><td style="text-align:left;padding-left:8px;">${esc(s.nama)}</td><td>${esc(s.kelas)}</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`; }); const printWin = window.open('', '_blank'); printWin.document.write(`<!DOCTYPE html><html><head><title>Mutaba'ah - ${halaqahName}</title><style>@page{size:A4 landscape;margin:15mm}body{font-family:Arial,sans-serif;color:#000;margin:0;padding:0;background:white}.header{text-align:center;margin-bottom:20px}.header h1{font-size:18px;margin:0;letter-spacing:1px;text-transform:uppercase}.header p{font-size:13px;margin:5px 0 0 0;color:#333}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1.5px solid #333;padding:8px 4px;text-align:center;vertical-align:middle}th{background-color:#f1f5f9;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact}.footer{margin-top:40px;text-align:right;padding-right:50px;font-size:13px}.footer-sig{margin-top:60px;font-weight:bold;text-decoration:underline}</style></head><body><div class="header"><h1>LEMBAR MUTABA'AH MINGGUAN (OFFLINE)</h1><p>Halaqah: <strong>${halaqahName}</strong> | Kelas: <strong>${byId("f-kelas").value || 'Semua'}</strong> | Tanggal: ..... s/d .....</p></div><table><thead><tr><th rowspan="2" style="width:4%;">No</th><th rowspan="2" style="width:20%;">Nama Santri</th><th rowspan="2" style="width:6%;">Kls</th><th colspan="2">Senin</th><th colspan="2">Selasa</th><th colspan="2">Rabu</th><th colspan="2">Kamis</th><th colspan="2">Jum'at</th></tr><tr><th>H</th><th>Hafalan</th><th>H</th><th>Hafalan</th><th>H</th><th>Hafalan</th><th>H</th><th>Hafalan</th><th>H</th><th>Hafalan</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="footer"><p>Guru Pengampu,</p><p class="footer-sig">${esc(guruName)}</p></div><script>window.onload=function(){setTimeout(()=>{window.print()},400)}<\/script></body></html>`); printWin.document.close(); });
 
 // GLOBAL EVENT LISTENERS
-if (byId("global-input-date")) byId("global-input-date").addEventListener("change", () => { renderRoster(); renderStats(); renderLeaderboard(); if(window.renderInputCepat) renderInputCepat(); });
-if (byId("global-input-date-roster")) byId("global-input-date-roster").addEventListener("change", () => { if(byId("global-input-date")) byId("global-input-date").value = byId("global-input-date-roster").value; renderRoster(); renderStats(); renderLeaderboard(); if(window.renderInputCepat) renderInputCepat(); });
-if (byId("f-search")) byId("f-search").addEventListener("input", () => { renderRoster(); renderStats(); if(window.renderInputCepat) renderInputCepat(); });
+if (byId("global-input-date")) byId("global-input-date").addEventListener("change", event => setActiveInputDate_(event.target.value));
+if (byId("global-input-date-roster")) byId("global-input-date-roster").addEventListener("change", event => setActiveInputDate_(event.target.value));
+if (byId("attendance-draft-save")) byId("attendance-draft-save").addEventListener("click", saveAttendanceDrafts_);
+if (byId("f-search")) {
+  let studentSearchTimer_ = null;
+  byId("f-search").addEventListener("input", () => {
+    clearTimeout(studentSearchTimer_);
+    studentSearchTimer_ = setTimeout(() => {
+      if (!byId("view-dashboard").classList.contains("hidden")) renderStats();
+      if (!byId("view-input").classList.contains("hidden")) {
+        if (byId("fast-mode-container") && !byId("fast-mode-container").classList.contains("hidden")) {
+          if (window.renderInputCepat) window.renderInputCepat();
+        } else renderRoster();
+      }
+    }, 100);
+  });
+}
 if (byId("f-halaqah")) byId("f-halaqah").addEventListener("change", () => { populateClassFilters(); renderRoster(); renderStats(); if(window.renderInputCepat) renderInputCepat(); });
 if (byId("f-kelas")) byId("f-kelas").addEventListener("change", () => { renderRoster(); renderStats(); if(window.renderInputCepat) renderInputCepat(); });
 
@@ -2311,8 +2460,8 @@ if ('serviceWorker' in navigator) {
 
 // INIT APP
 window.addEventListener("DOMContentLoaded", () => {
-  if (byId("global-input-date")) byId("global-input-date").value = todayKey();
-  if (byId("global-input-date-roster")) byId("global-input-date-roster").value = todayKey();
+  setActiveInputDate_(todayKey(), false);
+  updateAttendanceDraftUI_();
   if (byId("rekap-bulan-input")) byId("rekap-bulan-input").value = new Date().toISOString().slice(0, 7);
   populateJuz(); populateBaris(); setupTipeSetoranToggle();
   checkAuth();
