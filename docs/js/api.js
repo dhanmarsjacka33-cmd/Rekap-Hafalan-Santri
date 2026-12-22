@@ -49,14 +49,17 @@ window.dataSdk = {
   init: async function(handler) {
     try {
       const data = await gasCall('getAll');
-      if (data.isOk) {
-        window.records = data.records || [];
-        window.masterSantri = data.masterSantri || [];
-        window.masterHalaqah = data.masterHalaqah || [];
-        window.masterKelas = data.masterKelas || [];
-        handler.onDataChanged(window.records);
-        window.dispatchEvent(new Event("rhs:data-loaded"));
+      if (!data || !data.isOk) {
+        const message = data && data.message ? data.message : 'Backend tidak mengembalikan data.';
+        if (typeof showToast === 'function') showToast('Gagal memuat data: ' + message, true);
+        return { isOk: false, message: message };
       }
+      window.records = data.records || [];
+      window.masterSantri = data.masterSantri || [];
+      window.masterHalaqah = data.masterHalaqah || [];
+      window.masterKelas = data.masterKelas || [];
+      handler.onDataChanged(window.records);
+      window.dispatchEvent(new Event("rhs:data-loaded"));
       return { isOk: true };
     } catch (e) {
       if (typeof showToast === 'function') showToast('Gagal memuat data: ' + e.message, true);
@@ -90,14 +93,19 @@ window.dataSdk = {
 async function refreshData() {
   try {
     const data = await gasCall('getAll');
-    if (data.isOk) {
-      window.records = data.records || [];
-      window.masterSantri = data.masterSantri || [];
-      window.masterHalaqah = data.masterHalaqah || [];
-      window.masterKelas = data.masterKelas || [];
-      if (typeof render === 'function') render();
-      window.dispatchEvent(new Event("rhs:data-loaded"));
+    if (!data || !data.isOk) {
+      if (typeof showToast === 'function') showToast(
+        'Gagal refresh data: ' + (data && data.message ? data.message : 'Respons backend tidak valid.'),
+        true
+      );
+      return;
     }
+    window.records = data.records || [];
+    window.masterSantri = data.masterSantri || [];
+    window.masterHalaqah = data.masterHalaqah || [];
+    window.masterKelas = data.masterKelas || [];
+    if (typeof render === 'function') render();
+    window.dispatchEvent(new Event("rhs:data-loaded"));
   } catch (e) {
     if (typeof showToast === 'function') showToast('Gagal refresh data', true);
   }
