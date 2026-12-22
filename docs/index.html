@@ -182,7 +182,7 @@
         <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <article class="canva-card rounded-xl p-4 shadow-sm"><p class="text-xs text-stone-500 font-semibold mb-1">Total Santri</p><p id="stat-santri" class="text-3xl font-bold text-[#1f6f54]">0</p></article>
           <article class="canva-card rounded-xl p-4 shadow-sm"><p class="text-xs text-stone-500 font-semibold mb-1">Sudah Setor</p><p id="stat-hadir" class="text-3xl font-bold text-emerald-700">0</p></article>
-          <article class="canva-card rounded-xl p-4 shadow-sm"><p class="text-xs text-stone-500 font-semibold mb-1">Belum Ada Setoran</p><p id="stat-belum-setor" class="text-3xl font-bold text-amber-700">0</p></article>
+          <article class="canva-card rounded-xl p-4 shadow-sm"><p class="text-xs text-stone-500 font-semibold mb-1">Belum Ada Setoran</p><p id="stat-belum-setor" class="text-3xl font-bold text-amber-700">0</p><p class="text-[11px] text-stone-500 mt-1">Termasuk santri berstatus Alfa, Izin, atau Sakit.</p></article>
           <article class="canva-card rounded-xl p-4 shadow-sm"><p class="text-xs text-stone-500 font-semibold mb-1">Ada Alfa / Izin / Sakit</p><p id="stat-alfa-izin-sakit" class="text-3xl font-bold text-rose-700">0</p><p id="stat-alfa-izin-sakit-detail" class="text-[11px] text-stone-500 mt-1">Alfa 0 · Izin 0 · Sakit 0</p></article>
           <article class="canva-card rounded-xl p-4 shadow-sm"><p class="text-xs text-stone-500 font-semibold mb-1">Progres Setoran</p><p id="stat-progres" class="text-3xl font-bold text-[#1f6f54]">0%</p></article>
         </section>
@@ -205,7 +205,7 @@
       </div>
       <div id="dash-analitik" class="space-y-6 hidden">
         <section class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <article class="canva-card rounded-xl p-4 shadow-sm flex flex-col"><h3 class="font-semibold text-sm text-stone-700 mb-2">Presensi: Hadir, Izin, Sakit, Alfa, dan Belum Diisi</h3><div class="relative w-full h-[220px]"><canvas id="attendanceChart"></canvas></div></article>
+          <article class="canva-card rounded-xl p-4 shadow-sm flex flex-col"><h3 class="font-semibold text-sm text-stone-700 mb-2">Presensi: Hadir, Alfa, Izin, Sakit, dan Belum Diisi</h3><div class="relative w-full h-[220px]"><canvas id="attendanceChart"></canvas></div></article>
           <article class="canva-card rounded-xl p-4 shadow-sm flex flex-col"><h3 class="font-semibold text-sm text-stone-700 mb-2">Kualitas Setoran</h3><div class="relative w-full h-[220px]"><canvas id="setoranChart"></canvas></div></article>
         </section>
         <section class="canva-card rounded-2xl p-5 shadow-sm">
@@ -267,7 +267,7 @@
             <div><h2 class="text-xl font-bold flex items-center gap-2">Daftar Santri & Presensi <i id="icon-col-roster" data-lucide="chevron-down" style="width:20px;height:20px" class="transition-transform duration-300"></i></h2><p class="text-stone-500 text-sm mt-1">Catat kehadiran dan setoran hafalan harian.</p></div>
             <div class="flex flex-wrap items-center gap-2" onclick="event.stopPropagation()">
               <div class="flex items-center gap-2 bg-[#fcfaf5] p-2 rounded-xl border border-[#e4dccb]"><label class="text-[11px] font-bold text-stone-500 uppercase tracking-wide whitespace-nowrap" for="global-input-date-roster">Tgl Input:</label><input type="date" id="global-input-date-roster" class="field-input !py-1 !px-2 !w-auto text-sm font-bold bg-white text-[#1f6f54]"></div>
-              <div class="flex gap-1"><button id="btn-hadir-semua" type="button" class="canva-button bg-emerald-700 hover:bg-emerald-600 rounded-lg px-3 py-2 font-semibold inline-flex items-center gap-1.5 text-sm"><i data-lucide="check-square" style="width:16px;height:16px"></i> Hadir Semua</button><button id="btn-alfa-semua" type="button" class="canva-button bg-rose-700 hover:bg-rose-600 rounded-lg px-3 py-2 font-semibold inline-flex items-center gap-1.5 text-sm text-white"><i data-lucide="x-square" style="width:16px;height:16px"></i> Alfa Semua</button></div>
+              <div class="flex gap-1"><button id="btn-hadir-semua" type="button" title="Buat draft Hadir untuk semua santri pada filter aktif" class="canva-button bg-emerald-700 hover:bg-emerald-600 rounded-lg px-3 py-2 font-semibold inline-flex items-center gap-1.5 text-sm"><i data-lucide="check-square" style="width:16px;height:16px"></i> Draft Hadir Semua</button><button id="btn-alfa-semua" type="button" title="Buat draft Alfa untuk santri pada filter aktif yang belum memiliki setoran hari ini" class="canva-button bg-rose-700 hover:bg-rose-600 rounded-lg px-3 py-2 font-semibold inline-flex items-center gap-1.5 text-sm text-white"><i data-lucide="x-square" style="width:16px;height:16px"></i> Draft Alfa Semua</button></div>
               <button id="print-blanko-btn" type="button" class="canva-button bg-indigo-700 hover:bg-indigo-600 rounded-lg px-3 py-2 font-semibold inline-flex items-center gap-1.5 text-sm"><i data-lucide="printer" style="width:16px;height:16px"></i> Mutaba'ah</button>
               <button id="add-student-btn" type="button" class="canva-button rounded-lg px-3 py-2 font-semibold inline-flex items-center gap-1.5 text-sm"><i data-lucide="user-plus" style="width:16px;height:16px"></i> Tambah Santri</button>
             </div>
@@ -921,9 +921,9 @@
 
 <script src="./js/config.js?v=11"></script>
 <script src="./js/api.js?v=17"></script>
-<script src="./js/app.js?v=26"></script>
+<script src="./js/app.js?v=27"></script>
 <script src="./js/fitur-baru.js?v=14"></script>
-<script src="./js/input-cepat.js?v=20"></script>
+<script src="./js/input-cepat.js?v=21"></script>
 <script src="./js/export-rekap-kelas.js?v=14"></script>
 </body>
 </html>
