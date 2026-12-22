@@ -289,12 +289,15 @@
     let halaqah = $("laporan-halaqah")?.value || "";
     const kelas = $("laporan-kelas")?.value || "";
     if (window.currentUser && window.currentUser.role === "Guru") {
-      const assigned = String(window.currentUser.halaqah || "").trim();
-      if (!assigned) {
-        alert("Akun Guru belum memiliki penugasan Halaqah. Hubungi Admin.");
+      const allowedHalls = (window.masterHalaqah || []).map(item => normalizeName(item.nama));
+      if (!allowedHalls.length) {
+        alert("Akun Guru belum memiliki Halaqah yang diizinkan. Hubungi Admin.");
         return null;
       }
-      halaqah = assigned;
+      if (halaqah && !allowedHalls.includes(normalizeName(halaqah))) {
+        alert("Halaqah ini tidak termasuk akses yang diberikan kepada akun Anda.");
+        return null;
+      }
     }
 
     if (!kelas && !halaqah) {
