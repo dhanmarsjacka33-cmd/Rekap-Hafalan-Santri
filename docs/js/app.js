@@ -1824,8 +1824,9 @@ async function deleteSelectedAgenda_() {
   const button = byId('agenda-detail-delete');
   if (button) { button.disabled = true; button.textContent = 'Menghapus...'; }
   try {
-    const result = await window.dataSdk.delete(record);
+    const result = await window.dataSdk.delete(record, true);
     if (!result || !result.isOk) throw new Error(result && result.message || 'Agenda gagal dihapus.');
+    await refreshData();
     closeAgendaDetail_();
     showToast('Agenda berhasil dihapus.');
   } catch (error) {
@@ -2770,17 +2771,17 @@ if (byId("agenda-form")) byId("agenda-form").addEventListener("submit", async e 
   });
   try {
     const result = editingAgendaRecord_
-      ? await window.dataSdk.update(row)
-      : await window.dataSdk.create(row);
+      ? await window.dataSdk.update(row, true)
+      : await window.dataSdk.create(row, true);
     if (!result || !result.isOk) throw new Error(result && result.message || 'Agenda gagal disimpan.');
     const wasEditing = !!editingAgendaRecord_;
+    await refreshData();
     editingAgendaRecord_ = null;
     byId("agenda-modal").classList.add("hidden");
     e.target.reset();
     byId("agenda-form-title").textContent = "Tambah Jadwal Baru";
     btn.textContent = "Simpan Jadwal";
     showToast(wasEditing ? "Agenda berhasil diperbarui." : "Agenda tersimpan.");
-    await initCalendar();
   } catch (ex) {
     error.textContent = ex.message || "Agenda gagal disimpan.";
     error.classList.remove("hidden");
