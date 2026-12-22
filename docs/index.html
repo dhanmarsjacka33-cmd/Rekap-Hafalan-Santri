@@ -82,6 +82,25 @@
       .field-input, .input-base { font-size: 14px; }
     }
     label { font-size: max(12px, 0.8125rem); }
+    /* Input cepat: satu formulir aktif, kontrol mudah disentuh di HP. */
+    .roster-card { border-left: 4px solid #059669; }
+    .roster-card.sudah-setor { opacity: .96; background-color: #f8fafc; border-left-color: #a7d8bd; }
+    .roster-card.sudah-setor .btn-main { background-color: #e2f3e9; color: #17633e; }
+    .roster-card .btn-open-form, .roster-card .btn-salin { min-height: 46px; }
+    .quick-form { background: #fbfdfb; border: 1px solid #e4eee7; border-radius: 12px; padding: 12px; }
+    .quick-form label { font-size: 12px; }
+    .quick-form .input-base { min-height: 46px; font-size: 15px !important; }
+    #fast-mode-container .chip { min-height: 40px; display: inline-flex; align-items: center; font-size: 13px; }
+    @media (max-width: 768px) {
+      #list-input-cepat { gap: 10px; }
+      .roster-card { padding: 14px; }
+      .roster-card h3 { font-size: 16px; }
+      .roster-card p { line-height: 1.45; }
+      .quick-form { padding: 11px; }
+      #fast-mode-container .sticky { top: 0; }
+      #toast-container { left: 12px; right: 12px; bottom: 14px; }
+      .toast { width: 100%; font-size: 14px; }
+    }
     @media (min-width: 769px) { .mobile-nav { display: none !important; } }
   </style>
 </head>
@@ -783,15 +802,52 @@
   </div>
 </template>
 
+<template id="quick-form-template">
+  <div class="quick-form space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <p class="text-sm font-bold text-stone-700">Catat setoran hafalan</p>
+      <span class="text-xs text-stone-500">Lengkapi bagian yang berubah</span>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <select class="input-base fm-tipe" aria-label="Tipe modul"><option value="Al-Quran">Al-Qur'an</option><option value="Iqra">Iqra</option></select>
+      <select class="input-base fm-kat" aria-label="Kategori setoran">
+        <option value="Sabaq">Sabaq (Baru)</option>
+        <option value="Sabqi">Sabqi (Ulang)</option>
+        <option value="Manzil">Manzil (Lama)</option>
+      </select>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <select class="input-base fm-juz" aria-label="Juz atau jilid"></select>
+      <select class="input-base fm-surah" aria-label="Surah atau halaman"></select>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <input type="number" class="input-base fm-ayat" placeholder="Ayat" min="1" aria-label="Ayat">
+      <input type="number" class="input-base fm-baris" placeholder="Jumlah baris" min="1" aria-label="Jumlah baris">
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <select class="input-base fm-status" aria-label="Kualitas setoran">
+        <option value="Lancar">Lancar</option>
+        <option value="Perlu Perbaikan">Perlu Perbaikan</option>
+        <option value="Diulang">Diulang</option>
+      </select>
+      <input type="text" class="input-base fm-catatan" placeholder="Catatan (opsional)" aria-label="Catatan">
+    </div>
+    <div class="flex gap-2">
+      <button type="button" class="btn-outline px-3 text-sm btn-cancel-form">Tutup</button>
+      <button type="button" class="btn-main flex-1 text-sm btn-simpan">Simpan Setoran</button>
+    </div>
+  </div>
+</template>
+
 <template id="kandidat-item-template">
   <article class="canva-card rounded-xl p-4 flex items-center justify-between gap-3 border-l-4 border-indigo-500 hover:bg-stone-50 transition-colors"><div><p class="kandidat-name font-bold text-sm text-stone-800"></p><p class="kandidat-meta text-[11px] text-stone-500 mt-0.5"></p><p class="kandidat-note text-[11px] text-indigo-700 italic mt-1 font-semibold leading-tight"></p></div><button type="button" class="delete-kandidat text-rose-500 hover:text-rose-700 bg-rose-50 rounded-lg p-2 transition-colors"><i data-lucide="trash-2" style="width:16px;height:16px"></i></button></article>
 </template>
 
 <script src="./js/config.js?v=11"></script>
 <script src="./js/api.js?v=17"></script>
-<script src="./js/app.js?v=23"></script>
+<script src="./js/app.js?v=24"></script>
 <script src="./js/fitur-baru.js?v=14"></script>
-<script src="./js/input-cepat.js?v=16"></script>
+<script src="./js/input-cepat.js?v=17"></script>
 <script src="./js/export-rekap-kelas.js?v=14"></script>
 </body>
 </html>
