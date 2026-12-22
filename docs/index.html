@@ -259,6 +259,7 @@
       <div class="flex justify-end gap-2 mb-2">
         <button id="mode-roster-btn" class="btn-outline px-4 py-2 text-sm flex items-center gap-2 text-stone-600 bg-white"><i data-lucide="list" style="width:16px;height:16px"></i> Mode Roster</button>
         <button id="mode-cepat-btn" class="btn-main px-4 py-2 text-sm flex items-center gap-2"><i data-lucide="zap" style="width:16px;height:16px"></i> Mode Cepat</button>
+        <button id="input-help-btn" type="button" class="btn-outline px-3 text-sm" title="Panduan Input" aria-label="Panduan Input"><i data-lucide="circle-help" style="width:17px;height:17px"></i></button>
       </div>
       <p class="text-xs text-stone-500 mb-2">Penanda ujian menggunakan catatan ujian dalam 14 hari terakhir, termasuk hari ini. Hijau = sudah ujian, merah = belum ujian.</p>
       <div id="roster-mode-container" class="hidden">
@@ -342,7 +343,7 @@
 
     <!-- VIEW: LAPORAN -->
     <div id="view-laporan" class="space-y-6 hidden soft-enter pb-24">
-      <div class="flex justify-center mb-4 overflow-x-auto"><div class="bg-stone-200 p-1 rounded-xl flex gap-1 whitespace-nowrap"><button id="tab-lap-1" class="px-4 py-2 rounded-lg text-xs md:text-sm font-bold bg-white text-emerald-700 shadow-sm transition-all" onclick="switchRaporTab('lap-1')">Rekap & Rapor</button><button id="tab-lap-2" class="px-4 py-2 rounded-lg text-xs md:text-sm font-bold text-stone-500 hover:text-stone-700 transition-all" onclick="switchRaporTab('lap-2')">Log & Mutasi</button><button id="tab-lap-3" class="px-4 py-2 rounded-lg text-xs md:text-sm font-bold text-stone-500 hover:text-stone-700 transition-all" onclick="switchRaporTab('lap-3')">Manajemen Data</button><button id="tab-lap-4" class="px-4 py-2 rounded-lg text-xs md:text-sm font-bold text-stone-500 hover:text-stone-700 transition-all" onclick="switchRaporTab('lap-4')">Audit Log</button></div></div>
+      <div class="flex justify-center mb-4 overflow-x-auto"><div class="bg-stone-200 p-1 rounded-xl flex gap-1 whitespace-nowrap"><button id="tab-lap-1" class="px-4 py-2 rounded-lg text-xs md:text-sm font-bold bg-white text-emerald-700 shadow-sm transition-all" onclick="switchRaporTab('lap-1')">Rekap & Rapor</button><button id="tab-lap-2" class="px-4 py-2 rounded-lg text-xs md:text-sm font-bold text-stone-500 hover:text-stone-700 transition-all" onclick="switchRaporTab('lap-2')">Log & Mutasi</button></div></div>
       <div id="lap-1" class="space-y-6">
         <section class="canva-card rounded-xl p-3 shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -353,6 +354,7 @@
               <button type="button" class="btn-outline text-xs px-3 py-2" onclick="goReportSection('monitor-halaqah-panel','lap-1')">Rekap Halaqah</button>
               <button type="button" class="btn-outline text-xs px-3 py-2" onclick="goReportSection('rekap-ujian-body','lap-1',true)">Nilai Ujian</button>
               <button type="button" class="btn-outline text-xs px-3 py-2" onclick="goReportSection('lap-2','lap-2')">Riwayat</button>
+              <button id="laporan-help-btn" type="button" class="btn-outline text-xs px-3 py-2" aria-label="Panduan Laporan"><i data-lucide="circle-help" style="width:14px;height:14px" class="inline mr-1"></i>Panduan</button>
             </div>
           </div>
         </section>
@@ -583,7 +585,7 @@
 
     <div id="view-guru" class="space-y-6 hidden soft-enter pb-24">
       <section class="canva-card rounded-2xl p-5 shadow-sm">
-        <div class="mb-4"><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">PUSAT ADMINISTRASI</p><h2 class="text-2xl font-bold mt-1">Administrasi Lembaga</h2><p class="text-sm text-stone-500 mt-1">Kelola data santri, struktur halaqah, akun, dan pemeriksaan perubahan.</p></div>
+        <div class="mb-4 flex items-start justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">PUSAT ADMINISTRASI</p><h2 class="text-2xl font-bold mt-1">Administrasi Lembaga</h2><p class="text-sm text-stone-500 mt-1">Kelola data santri, struktur halaqah, akun, dan pemeriksaan perubahan.</p></div><button id="admin-help-btn" type="button" class="btn-outline text-sm px-3" aria-label="Panduan Administrasi"><i data-lucide="circle-help" style="width:17px;height:17px"></i></button></div>
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <button type="button" class="btn-outline min-h-[72px] flex-col gap-1" onclick="goAdminArea('lap-3','admin-student-section')"><i data-lucide="users" style="width:20px;height:20px"></i><span>Data Santri</span></button>
           <button type="button" class="btn-outline min-h-[72px] flex-col gap-1" onclick="goAdminArea('lap-3','admin-structure-section')"><i data-lucide="layers" style="width:20px;height:20px"></i><span>Kelas & Halaqah</span></button>
