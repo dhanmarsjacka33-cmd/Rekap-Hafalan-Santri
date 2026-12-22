@@ -126,25 +126,9 @@ function prefillDariSetoranTerakhir(last) {
   showToastBaru('Disalin dari setoran terakhir. Silakan ubah ayat/halaman.');
 }
 
-async function jalankanMigrasiSkenario() {
-  if (!confirm('Yakin ingin menjalankan Migrasi Skenario?\n\nLangkah 1: Semua santri Ibrahim pindah ke Ilham.\nLangkah 2: Pilih 16 santri Isyaka pindah ke Ibrahim.')) return;
-  const btn = document.getElementById('btn-migrasi'); btn.disabled = true; btn.innerHTML = 'Memproses Langkah 1...';
-  try {
-    const santriIbrahim = window.masterSantri.filter(s => s.halaqah === 'Ibrahim' && s.status === 'Aktif');
-    if (santriIbrahim.length === 0) { showToastBaru('Tidak ada santri di halaqah Ibrahim.', 'error'); btn.disabled = false; btn.innerHTML = 'Migrasi Skenario'; return; }
-    undoState.santriBackup = santriIbrahim.map(s => ({...s})); undoState.isAvailable = true;
-    for (const santri of santriIbrahim) await window.dataSdk.updateSantri({ id: santri.id, nama: santri.nama, kelas: santri.kelas, halaqah: 'Ilham', foto: santri.foto, status: 'Aktif' });
-    showToastBaru(`Langkah 1 Selesai: ${santriIbrahim.length} santri Ibrahim dipindah ke Ilham.`);
-    btn.disabled = false; btn.innerHTML = 'Migrasi Skenario (Isyaka/Ibrahim)';
-    openPecahModal('Isyaka', 'Ibrahim');
-    document.getElementById('modal-pecah-title').innerHTML = 'Langkah 2: Pilih 16 Santri Isyaka &rarr; Ibrahim';
-  } catch (err) { console.error(err); showToastBaru('Migrasi Gagal di Langkah 1.', 'error'); btn.disabled = false; btn.innerHTML = 'Migrasi Skenario'; }
-}
-
 document.addEventListener('DOMContentLoaded', () => {
-  const btnPecah = document.getElementById('btn-pecah-halaqah'); const btnMigrasi = document.getElementById('btn-migrasi');
+  const btnPecah = document.getElementById('btn-pecah-halaqah');
   if (btnPecah) btnPecah.addEventListener('click', () => openPecahModal());
-  if (btnMigrasi) btnMigrasi.addEventListener('click', jalankanMigrasiSkenario);
   const btnClose = document.getElementById('btn-close-pecah');
   if (btnClose) btnClose.addEventListener('click', () => { document.getElementById('modal-pecah').classList.add('hidden'); document.getElementById('modal-pecah').classList.remove('flex'); document.getElementById('modal-pecah-title').innerHTML = 'Pecah / Pindah Halaqah'; });
   const selAsal = document.getElementById('select-asal'); if (selAsal) selAsal.addEventListener('change', (e) => loadSantriPecah(e.target.value));
