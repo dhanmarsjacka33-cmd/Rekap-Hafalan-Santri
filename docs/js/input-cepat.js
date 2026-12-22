@@ -1,5 +1,5 @@
 let filterMode = 'semua';
-let searchQuery = '';
+
 let isFastMode = true;
 let visibleInputCount = 50;
 let expandedQuickStudentId = '';
@@ -161,8 +161,6 @@ function renderInputCepat() {
   const activeNameCounts = getCachedActiveNameCounts();
   const students = [];
   filteredStudents().forEach(student => {
-    const name = String(student.nama || '').toLocaleLowerCase('id');
-    if (searchQuery && !name.includes(searchQuery)) return;
     const state = quickStateForStudent(student, activityIndex, activeNameCounts);
     const attendance = state.attendanceToday ? state.attendanceToday.kehadiran : '';
     const excused = ['Alfa', 'Izin', 'Sakit'].includes(attendance);
@@ -281,13 +279,14 @@ function populateJuzSelect() {
   for (let j = 30; j >= 1; j--) juzSel.innerHTML += `<option value="${j}">Juz ${j}</option>`;
 }
 populateJuzSelect();
+updateQuickFormType_();
 
 juzSel.addEventListener('change', () => {
   const juz = juzSel.value;
   if (tipeSel.value === 'Iqra') {
     const maxPages = (typeof IQRA_PAGES !== 'undefined' && IQRA_PAGES[juz]) || 32;
     surahSel.innerHTML = '<option value="">Pilih Halaman</option>' +
-      Array.from({length: maxPages}, (_, i) => '<option value="' + (i + 1) + '">Hal ' + (i + 1) + '</option>').join('');
+      Array.from({length: maxPages}, (_, i) => '<option value="' + (i + 1) + '">Halaman ' + (i + 1) + '</option>').join('');
     return;
   }
   surahSel.innerHTML = '<option value="">Pilih Surah</option>';
@@ -309,27 +308,41 @@ surahSel.addEventListener('change', () => {
   ayatInp.placeholder = maximumAyat ? `Ayat (${minimumAyat}-${maximumAyat})` : 'Ayat';
 });
 
-tipeSel.addEventListener('change', () => {
-  if (tipeSel.value === 'Iqra') {
+const categoryWrap = form.querySelector('.fm-kat-wrap');
+const ayatWrap = form.querySelector('.fm-ayat-wrap');
+const juzLabel = form.querySelector('.fm-juz-label');
+const surahLabel = form.querySelector('.fm-surah-label');
+
+function updateQuickFormType_() {
+  const isIqra = tipeSel.value === 'Iqra';
+  if (categoryWrap) categoryWrap.classList.toggle('hidden', isIqra);
+  if (ayatWrap) ayatWrap.classList.toggle('hidden', isIqra);
+  if (juzLabel) juzLabel.textContent = isIqra ? 'Jilid Iqra' : 'Juz';
+  if (surahLabel) surahLabel.textContent = isIqra ? 'Halaman' : 'Surah';
+
+  if (isIqra) {
     juzSel.innerHTML =
       '<option value="">Pilih Jilid</option>' +
-      [1,2,3,4,5,6].map(n => `<option value="Iqra Jilid ${n}">Iqra Jilid ${n}</option>`).join('');
-    const maxPages = (typeof IQRA_PAGES !== 'undefined' && IQRA_PAGES[juzSel.value]) || 32;
-    surahSel.innerHTML =
-      '<option value="">Pilih Halaman</option>' +
-      Array.from({length: maxPages}, (_, i) => `<option value="${i + 1}">Hal ${i + 1}</option>`).join('');
+      [1,2,3,4,5,6].map(n => '<option value="Iqra Jilid ' + n + '">Jilid ' + n + '</option>').join('');
+    const maxPages = IQRA_PAGES['Iqra Jilid 1'] || 32;
+    surahSel.innerHTML = '<option value="">Pilih Halaman</option>' +
+      Array.from({length:maxPages}, (_, i) => '<option value="' + (i + 1) + '">Halaman ' + (i + 1) + '</option>').join('');
     ayatInp.value = '1';
     ayatInp.disabled = true;
-    ayatInp.placeholder = 'Ayat otomatis';
+    ayatInp.required = false;
+    ayatInp.placeholder = 'Tidak diperlukan untuk Iqra';
   } else {
     populateJuzSelect();
     surahSel.innerHTML = '<option value="">Pilih Surah</option>';
     ayatInp.disabled = false;
+    ayatInp.required = true;
     ayatInp.value = '';
-    ayatInp.placeholder = 'Ayat';
+    ayatInp.min = '1';
     ayatInp.max = '';
+    ayatInp.placeholder = 'Nomor ayat';
   }
-});
+}
+tipeSel.addEventListener('change', updateQuickFormType_);
 
 if (lastSetoran) {
   prefillQuickCard(card, lastSetoran);
@@ -382,7 +395,7 @@ card.querySelector('.btn-simpan').addEventListener('click', async event => {
     ayat: tipe === 'Iqra' ? '1' : ayat,
     jumlah_baris: Number(baris),
     status: status,
-    evaluasi: `[${category}] ${note}`,
+    evaluasi: `[${tipe === 'Iqra' ? 'Sabaq' : category}] ${note}`,
     tipe: 'setoran_kehadiran',
     kehadiran: 'Hadir'
   };
@@ -452,6 +465,34 @@ card.querySelector('.btn-simpan').addEventListener('click', async event => {
   if (window.lucide) lucide.createIcons();
 }
 
+window.openQuickInputForStudent = function(student) {
+  if (!student) return;
+  const showForm = () => {
+    toggleMode('cepat');
+    filterMode = 'semua';
+    document.querySelectorAll('.chip').forEach(chip => {
+      chip.classList.toggle('active', chip.dataset.filter === 'semua');
+    });
+    const matches = filteredStudents();
+    const index = matches.findIndex(item => quickStudentKey(item) === quickStudentKey(student));
+    if (index >= 0) visibleInputCount = Math.max(visibleInputCount, index + 1);
+    expandedQuickStudentId = quickStudentKey(student);
+    renderInputCepat();
+    const card = Array.from(containerForQuickInput_().querySelectorAll('.roster-card'))
+      .find(item => item.dataset.studentKey === expandedQuickStudentId);
+    if (card) setTimeout(() => {
+      card.scrollIntoView({behavior:'smooth', block:'center'});
+      card.querySelector('.fm-catatan')?.focus({preventScroll:true});
+    }, 60);
+  };
+  if (document.getElementById('view-input')?.classList.contains('hidden')) {
+    document.getElementById('nav-input')?.click();
+    setTimeout(showForm, 100);
+  } else {
+    showForm();
+  }
+};
+
 function toggleMode(mode) {
   const rosterContainer = document.getElementById('roster-mode-container');
   const fastContainer = document.getElementById('fast-mode-container');
@@ -460,6 +501,7 @@ function toggleMode(mode) {
 
   if (!rosterContainer || !fastContainer) return;
 
+  window.currentInputMode = mode === 'roster' ? 'roster' : 'cepat';
   if (mode === 'roster') {
     isFastMode = false;
     rosterContainer.classList.remove('hidden');
@@ -475,6 +517,7 @@ function toggleMode(mode) {
     btnCepat.className = 'btn-main px-4 py-2 text-sm flex items-center gap-2';
     renderInputCepat();
   }
+  if (typeof syncNav === 'function') syncNav('view-input');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -490,15 +533,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const searchInput = document.getElementById('search-input-cepat');
   if (searchInput) {
-    let searchTimer = null;
     searchInput.addEventListener('input', event => {
-      searchQuery = event.target.value.toLocaleLowerCase('id').trim();
+      const sharedSearch = document.getElementById('f-search');
       visibleInputCount = 50;
       expandedQuickStudentId = '';
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(renderInputCepat, 120);
+      if (sharedSearch && sharedSearch.value !== event.target.value) {
+        sharedSearch.value = event.target.value;
+        sharedSearch.dispatchEvent(new Event('input'));
+      } else {
+        renderInputCepat();
+      }
     });
   }
+
+  document.addEventListener('rhs:filters-reset', () => {
+    filterMode = 'semua';
+    visibleInputCount = 50;
+    expandedQuickStudentId = '';
+    document.querySelectorAll('.chip').forEach(chip => {
+      chip.classList.toggle('active', chip.dataset.filter === 'semua');
+    });
+  });
 
   document.querySelectorAll('.chip').forEach(chip => {
     chip.addEventListener('click', event => {
