@@ -4,6 +4,10 @@ async function gasCall(action, payload = {}, options = {}) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   if (window.currentUser) payload.user = window.currentUser.username;
+  if (!['login', 'ping'].includes(action)) {
+    const sessionToken = sessionStorage.getItem('rhs_session');
+    if (sessionToken) payload.sessionToken = sessionToken;
+  }
 
   try {
     // Kirim JSON sebagai text/plain agar request POST termasuk CORS-safelisted
@@ -23,6 +27,10 @@ async function gasCall(action, payload = {}, options = {}) {
     const text = await res.text();
     try {
       const json = JSON.parse(text);
+      if (json && json.code === 'AUTH_REQUIRED' &&
+          !['login', 'validateSession', 'logout', 'ping'].includes(action)) {
+        window.dispatchEvent(new Event('rhs:auth-expired'));
+      }
       return json;
     } catch (e) {
       const match = text.match(/\{[\s\S]*\}/);
@@ -38,6 +46,8 @@ async function gasCall(action, payload = {}, options = {}) {
 
 window.dataSdk = {
   login: (username, pin) => gasCall('login', { username, pin }),
+  validateSession: () => gasCall('validateSession'),
+  logout: () => gasCall('logout'),
   init: async function(handler) {
     try {
       const data = await gasCall('getAll');
