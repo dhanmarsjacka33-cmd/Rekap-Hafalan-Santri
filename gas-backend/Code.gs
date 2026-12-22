@@ -30,6 +30,7 @@ const H_MASTER_KELAS = ['ID','Nama'];
 const H_MASTER_HALAQAH = ['ID','Nama','Guru','Status','Sumber'];
 const SH_USERS = 'Users';
 const SH_AUDIT_LOG = 'Audit Log';
+const SH_TEACHER_ACCESS = 'Teacher_Access';
 
 // ============================================================
 // WEB APP ENTRY
@@ -729,6 +730,121 @@ function getRhsSession_(payload) {
   }
 }
 
+function teacherAccessSheet_(createIfMissing) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SH_TEACHER_ACCESS);
+  if (!sheet && createIfMissing) {
+    sheet = ss.insertSheet(SH_TEACHER_ACCESS);
+    sheet.appendRow(['ID', 'Username', 'Halaqah', 'Expires At', 'Granted By', 'Status']);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getAuthorizedHalaqahs_(profile) {
+  if (!profile || profile.role !== 'Guru') return new Set();
+  const allowed = new Set();
+  const primary = String(profile.halaqah || '').trim();
+  if (primary) allowed.add(authNorm_(primary));
+
+  const sheet = teacherAccessSheet_(false);
+  if (!sheet || sheet.getLastRow() < 2) return allowed;
+  const rows = sheet.getDataRange().getValues();
+  const now = new Date();
+  rows.slice(1).forEach(row => {
+    const username = String(row[1] || '').trim();
+    const halaqah = String(row[2] || '').trim();
+    const expiry = row[3] instanceof Date ? row[3] : new Date(row[3]);
+    const status = authNorm_(row[5]);
+    if (authNorm_(username) === authNorm_(profile.username) &&
+        halaqah && status === 'aktif' && Number.isFinite(expiry.getTime()) && expiry > now) {
+      allowed.add(authNorm_(halaqah));
+    }
+  });
+  return allowed;
+}
+
+function isHalaqahAuthorized_(profile, halaqah) {
+  if (isAdminUser_(profile)) return true;
+  const allowed = getAuthorizedHalaqahs_(profile);
+  return allowed.has(authNorm_(halaqah));
+}
+
+function getTeacherAccessForAdmin_() {
+  const sheet = teacherAccessSheet_(false);
+  if (!sheet || sheet.getLastRow() < 2) return ok({ grants: [] });
+  const now = new Date();
+  const grants = sheet.getDataRange().getValues().slice(1).map(row => {
+    const expiry = row[3] instanceof Date ? row[3] : new Date(row[3]);
+    const storedStatus = String(row[5] || 'Aktif');
+    const status = authNorm_(storedStatus) === 'dicabut'
+      ? 'Dicabut'
+      : (Number.isFinite(expiry.getTime()) && expiry <= now ? 'Kedaluwarsa' : 'Aktif');
+    return {
+      id: String(row[0] || ''), username: String(row[1] || ''),
+      halaqah: String(row[2] || ''),
+      expiresAt: Number.isFinite(expiry.getTime()) ? expiry.toISOString() : '',
+      grantedBy: String(row[4] || ''), status: status
+    };
+  }).sort((a, b) => new Date(b.expiresAt || 0) - new Date(a.expiresAt || 0));
+  return ok({ grants: grants });
+}
+
+function grantTeacherAccessForAdmin_(payload, profile) {
+  const username = String(payload.username || '').trim();
+  const halaqah = String(payload.halaqah || '').trim();
+  const expiresAt = new Date(payload.expiresAt || '');
+  if (!username || !halaqah || !Number.isFinite(expiresAt.getTime())) {
+    return err('Pilih akun Guru, Halaqah, dan waktu kedaluwarsa.');
+  }
+  const entry = findUserByUsername_(username);
+  if (!entry || String(entry.row[entry.info.columns.role] || '').trim() !== 'Guru') {
+    return err('Akun tujuan tidak ditemukan atau bukan akun Guru.');
+  }
+  const master = getMasterData();
+  if (!master.isOk || !(master.halaqah || []).some(h =>
+    authNorm_(h.nama) === authNorm_(halaqah) && authNorm_(h.status || 'Aktif') === 'aktif'
+  )) return err('Halaqah tujuan tidak ditemukan atau tidak aktif.');
+
+  const now = new Date();
+  const maxExpiry = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  if (expiresAt <= now || expiresAt > maxExpiry) {
+    return err('Masa akses harus berakhir setelah sekarang dan maksimal 30 hari.');
+  }
+
+  const sheet = teacherAccessSheet_(true);
+  const rows = sheet.getDataRange().getValues();
+  const alreadyActive = rows.slice(1).some(row => {
+    const expiry = row[3] instanceof Date ? row[3] : new Date(row[3]);
+    return authNorm_(row[1]) === authNorm_(username) &&
+      authNorm_(row[2]) === authNorm_(halaqah) &&
+      authNorm_(row[5]) === 'aktif' &&
+      Number.isFinite(expiry.getTime()) && expiry > now;
+  });
+  if (alreadyActive) return err('Akses sementara untuk Halaqah ini masih aktif.');
+
+  const id = Utilities.getUuid();
+  sheet.appendRow([id, username, halaqah, expiresAt, profile.username, 'Aktif']);
+  logAuditAction_(profile.username, 'Akses Guru Pengganti', username + ' · ' + halaqah + ' · sampai ' + expiresAt.toISOString());
+  return ok({ id: id, expiresAt: expiresAt.toISOString() });
+}
+
+function revokeTeacherAccessForAdmin_(payload, profile) {
+  const id = String(payload.id || '').trim();
+  if (!id) return err('ID akses sementara wajib diisi.');
+  const sheet = teacherAccessSheet_(false);
+  if (!sheet || sheet.getLastRow() < 2) return err('Data akses sementara tidak ditemukan.');
+  const rows = sheet.getDataRange().getValues();
+  const matches = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '') === id) matches.push(i + 1);
+  }
+  if (matches.length !== 1) return err('Akses tidak ditemukan atau duplikat.');
+  sheet.getRange(matches[0], 6).setValue('Dicabut');
+  logAuditAction_(profile.username, 'Cabut Akses Guru Pengganti', id);
+  return ok({});
+}
+
 function loginRhsUser_(payload) {
   const username = String(payload && payload.username || '').trim();
   const pin = String(payload && payload.pin || '').trim();
@@ -813,8 +929,9 @@ function getMasterSantriById_(id) {
 
 function authorizeStudentPayload_(payload, profile) {
   if (isAdminUser_(profile)) return { isOk: true, student: null };
-  const assigned = String(profile && profile.halaqah || '').trim();
-  if (!assigned) return err('Akun Guru belum memiliki penugasan Halaqah.', { code: 'FORBIDDEN' });
+  if (!getAuthorizedHalaqahs_(profile).size) {
+    return err('Akun Guru belum memiliki penugasan Halaqah aktif.', { code: 'FORBIDDEN' });
+  }
 
   let student = getMasterSantriById_(payload && (payload.santri_id || payload.santriId));
   if (!student) {
@@ -834,20 +951,18 @@ function authorizeStudentPayload_(payload, profile) {
     }
   }
   if (!student || authNorm_(student.status || 'Aktif') !== 'aktif' ||
-      !isSameHalaqah_(student.halaqah, assigned)) {
-    return err('Guru hanya dapat mencatat santri aktif pada Halaqah penugasannya.', { code: 'FORBIDDEN' });
+      !isHalaqahAuthorized_(profile, student.halaqah)) {
+    return err('Santri berada di luar Halaqah yang menjadi hak akses aktif akun ini.', { code: 'FORBIDDEN' });
   }
   return { isOk: true, student: student };
 }
 
 function authorizeExistingRecord_(recordRow, idColumn, profile) {
   if (isAdminUser_(profile)) return true;
-  const assigned = String(profile && profile.halaqah || '').trim();
-  if (!assigned) return false;
-  if (isSameHalaqah_(recordRow[3], assigned)) return true;
+  if (isHalaqahAuthorized_(profile, recordRow[3])) return true;
   if (idColumn) {
     const student = getMasterSantriById_(recordRow[idColumn - 1]);
-    return !!student && isSameHalaqah_(student.halaqah, assigned);
+    return !!student && isHalaqahAuthorized_(profile, student.halaqah);
   }
   return false;
 }
@@ -855,26 +970,29 @@ function authorizeExistingRecord_(recordRow, idColumn, profile) {
 function getDataForProfile_(profile) {
   const records = getData();
   if (isAdminUser_(profile)) return records;
+  const allowedHalls = getAuthorizedHalaqahs_(profile);
+  if (!allowedHalls.size) return [];
   const md = getMasterData();
   if (!md.isOk) return [];
   const allowedIds = new Set((md.santri || [])
-    .filter(s => isSameHalaqah_(s.halaqah, profile.halaqah))
+    .filter(s => allowedHalls.has(authNorm_(s.halaqah)))
     .map(s => String(s.id)));
   return records.filter(r =>
     (r.santri_id && allowedIds.has(String(r.santri_id))) ||
-    (!r.santri_id && isSameHalaqah_(r.halaqah, profile.halaqah))
+    (!r.santri_id && allowedHalls.has(authNorm_(r.halaqah)))
   );
 }
 
 function getMasterDataForProfile_(profile) {
   const result = getMasterData();
   if (!result.isOk || isAdminUser_(profile)) return result;
+  const allowedHalls = getAuthorizedHalaqahs_(profile);
+  const teacherSantri = (result.santri || []).filter(s => allowedHalls.has(authNorm_(s.halaqah)));
+  const teacherClasses = new Set(teacherSantri.map(s => authNorm_(s.kelas)));
   return ok({
-    santri: (result.santri || []).filter(s => isSameHalaqah_(s.halaqah, profile.halaqah)),
-    halaqah: (result.halaqah || []).filter(h => isSameHalaqah_(h.nama, profile.halaqah)),
-    kelas: (result.kelas || []).filter(k => new Set((result.santri || [])
-      .filter(s => isSameHalaqah_(s.halaqah, profile.halaqah))
-      .map(s => normalizeIdentityMigrationValue_(s.kelas))).has(normalizeIdentityMigrationValue_(k.nama)))
+    santri: teacherSantri,
+    halaqah: (result.halaqah || []).filter(h => allowedHalls.has(authNorm_(h.nama))),
+    kelas: (result.kelas || []).filter(k => teacherClasses.has(authNorm_(k.nama)))
   });
 }
 
@@ -1204,6 +1322,18 @@ function routeApi(action, payload, sessionToken) {
       case 'deleteUser': {
         const denied = ensureAdminUser_(profile);
         return denied || deleteUserForAdmin_(payload, profile);
+      }
+      case 'getTeacherAccess': {
+        const denied = ensureAdminUser_(profile);
+        return denied || getTeacherAccessForAdmin_();
+      }
+      case 'grantTeacherAccess': {
+        const denied = ensureAdminUser_(profile);
+        return denied || grantTeacherAccessForAdmin_(payload, profile);
+      }
+      case 'revokeTeacherAccess': {
+        const denied = ensureAdminUser_(profile);
+        return denied || revokeTeacherAccessForAdmin_(payload, profile);
       }
       case 'getAuditLogs': {
         const denied = ensureAdminUser_(profile);
