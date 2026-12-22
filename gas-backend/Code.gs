@@ -47,21 +47,12 @@ function doGet(e) {
     return jsonResponse(routeApi('ping', {}, ''));
   }
 
-  // Fallback: serve HTML lama jika Index.html masih ada
-  try {
-    ensureAllSheets();
-    return HtmlService.createTemplateFromFile('Index')
-      .evaluate()
-      .setTitle('Rekap Hafalan Santri')
-      .addMetaTag('viewport', 'width=device-width, initial-scale=1.0')
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-  } catch (err) {
-    return jsonResponse(ok({
-      message: 'Rekap Hafalan API',
-      ts: new Date().toISOString(),
-      hint: 'POST dengan URLSearchParams {action, payload}'
-    }));
-  }
+  // Frontend resmi berjalan di GitHub Pages. Web App GAS hanya menjadi API.
+  return jsonResponse(ok({
+    message: 'Rekap Hafalan Santri API',
+    ts: new Date().toISOString(),
+    hint: 'Gunakan POST JSON dengan action, payload, dan sessionToken.'
+  }));
 }
 
 function doPost(e) {
