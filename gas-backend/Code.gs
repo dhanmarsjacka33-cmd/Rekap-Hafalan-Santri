@@ -514,64 +514,215 @@ function deleteRecord(data) {
 // BULK ATTENDANCE
 // Logika: skip Alfa jika santri sudah setoran (setoran_kehadiran) di tanggal sama
 // ============================================================
-function processBulkAttendance(attendances) {
+function attendanceDateKey_(value) {
+  if (value instanceof Date) {
+    return Utilities.formatDate(value, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  return String(value == null ? '' : value).trim().split('T')[0];
+}
+
+function buildAttendanceMasterIndex_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_SANTRI);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { isOk: false, message: 'Master Santri belum tersedia.' };
+  }
+
+  const values = sheet.getDataRange().getValues().slice(1);
+  const byId = new Map();
+  const byName = new Map();
+  values.forEach(row => {
+    const student = {
+      id: String(row[0] || '').trim(),
+      nama: String(row[1] || '').trim(),
+      kelas: String(row[2] || '').trim(),
+      halaqah: String(row[3] || '').trim(),
+      status: String(row[5] || 'Aktif').trim()
+    };
+    const idKey = student.id;
+    const nameKey = authNorm_(student.nama);
+    if (idKey) {
+      if (!byId.has(idKey)) byId.set(idKey, []);
+      byId.get(idKey).push(student);
+    }
+    if (nameKey) {
+      if (!byName.has(nameKey)) byName.set(nameKey, []);
+      byName.get(nameKey).push(student);
+    }
+  });
+
+  const uniqueActiveByName = new Map();
+  byName.forEach((matches, key) => {
+    const active = matches.filter(item => authNorm_(item.status || 'Aktif') === 'aktif');
+    if (active.length === 1) uniqueActiveByName.set(key, active[0]);
+  });
+
+  return { isOk: true, byId, byName, uniqueActiveByName };
+}
+
+function authorizeAttendanceBatch_(attendances, profile) {
+  if (!Array.isArray(attendances)) return err('Format daftar presensi tidak valid.');
+  const masterIndex = buildAttendanceMasterIndex_();
+  if (!masterIndex.isOk) return err(masterIndex.message || 'Gagal membaca Master Santri.');
+
+  const isAdmin = isAdminUser_(profile);
+  const allowedHalls = isAdmin ? null : getAuthorizedHalaqahs_(profile);
+  if (!isAdmin && !allowedHalls.size) {
+    return err('Akun Guru belum memiliki penugasan Halaqah aktif.', { code: 'FORBIDDEN' });
+  }
+
+  const normalized = [];
+  for (let i = 0; i < attendances.length; i++) {
+    const input = attendances[i] || {};
+    const suppliedId = String(input.santri_id || input.santriId || '').trim();
+    const idMatches = suppliedId ? (masterIndex.byId.get(suppliedId) || []) : [];
+    let student = idMatches.length === 1 ? idMatches[0] : null;
+
+    if (!student) {
+      const nameKey = authNorm_(input.nama_santri);
+      student = nameKey ? masterIndex.uniqueActiveByName.get(nameKey) || null : null;
+    }
+
+    if (!student ||
+        authNorm_(student.status || 'Aktif') !== 'aktif' ||
+        (suppliedId && idMatches.length > 1) ||
+        (suppliedId && idMatches.length === 0 && !student)) {
+      return err('Presensi baris ' + (i + 1) +
+        ': identitas santri tidak ditemukan secara unik atau santri tidak aktif. Tidak ada perubahan yang diterapkan.', {
+          code: 'INVALID_STUDENT'
+        });
+    }
+    if (!isAdmin && !allowedHalls.has(authNorm_(student.halaqah))) {
+      return err('Presensi baris ' + (i + 1) +
+        ': santri berada di luar Halaqah yang diizinkan. Tidak ada perubahan yang diterapkan.', {
+          code: 'FORBIDDEN'
+        });
+    }
+
+    const dateKey = attendanceDateKey_(input.tanggal);
+    const status = String(input.kehadiran || '').trim();
+    if (!dateKey || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dateKey)) {
+      return err('Presensi baris ' + (i + 1) + ': tanggal tidak valid.');
+    }
+    if (!['Hadir', 'Izin', 'Sakit', 'Alfa'].includes(status)) {
+      return err('Presensi baris ' + (i + 1) + ': status harus Hadir, Izin, Sakit, atau Alfa.');
+    }
+
+    normalized.push(Object.assign({}, input, {
+      santri_id: student.id,
+      nama_santri: student.nama,
+      kelas: student.kelas,
+      halaqah: student.halaqah,
+      tanggal: input.tanggal || dateKey,
+      kehadiran: status
+    }));
+  }
+
+  return { isOk: true, attendances: normalized, masterIndex: masterIndex };
+}
+
+function processBulkAttendance(attendances, masterIndex) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
     const sheet = getDbSheet();
     const rows = sheet.getDataRange().getValues();
     const idCol = getSantriIdColumn_(sheet);
-    const invalidSantriIds = (attendances || []).map(att => String(att.santri_id || att.santriId || '').trim())
-      .filter(id => id && !validateMasterSantriId_(id));
-    if (invalidSantriIds.length) {
-      return err('Ada Santri ID yang tidak valid di daftar presensi. Tidak ada perubahan yang diterapkan.', {
-        invalidSantriIds: [...new Set(invalidSantriIds)]
-      });
+    const index = masterIndex && masterIndex.isOk ? masterIndex : buildAttendanceMasterIndex_();
+    if (!index.isOk) return err(index.message || 'Gagal membaca Master Santri.');
+
+    const rowIndex = new Map();
+    const activeUniqueNames = index.uniqueActiveByName;
+    const makeKey = (id, name) => id
+      ? 'id:' + String(id).trim()
+      : 'name:' + authNorm_(name);
+
+    // Index the Database once for the entire batch instead of rescanning it
+    // for each student. Legacy rows without Santri ID are resolved by unique name.
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      const id = idCol ? String(row[idCol - 1] || '').trim() : '';
+      const name = String(row[1] || '').trim();
+      const resolved = id || (activeUniqueNames.get(authNorm_(name)) || {}).id || '';
+      const key = makeKey(resolved, name);
+      const date = attendanceDateKey_(row[4]);
+      if (!date || key === 'name:') continue;
+      const compound = key + '|' + date;
+      let state = rowIndex.get(compound);
+      if (!state) {
+        state = { hasSetoran: false, attendanceIndex: -1 };
+        rowIndex.set(compound, state);
+      }
+      if (String(row[11] || '').trim() === 'setoran_kehadiran') state.hasSetoran = true;
+      if (String(row[11] || '').trim() === 'kehadiran' && state.attendanceIndex < 0) {
+        state.attendanceIndex = i;
+      }
     }
-    let updatedCount = 0, addedCount = 0, skippedCount = 0;
 
-    attendances.forEach(att => {
-      let foundIndex = -1, hasSetoran = false;
-      const attDateString = String(att.tanggal).split('T')[0];
-      const requestedSantriId = String(att.santri_id || att.santriId || resolveMasterSantriIdByName_(att.nama_santri) || '');
+    const updates = [];
+    const pendingRows = [];
+    const seen = new Set();
+    let skippedCount = 0;
 
-      for (let i = 1; i < rows.length; i++) {
-        const row = rows[i];
-        const sameStudent = idCol && requestedSantriId
-          ? String(row[idCol - 1] || '') === requestedSantriId
-          : String(row[1]) === String(att.nama_santri);
-        if (!sameStudent) continue;
-        const rowDateString = row[4] instanceof Date
-          ? Utilities.formatDate(row[4], Session.getScriptTimeZone(), 'yyyy-MM-dd')
-          : String(row[4]).split('T')[0];
-        if (rowDateString !== attDateString) continue;
+    for (const att of attendances || []) {
+      const studentId = String(att.santri_id || '').trim();
+      const name = String(att.nama_santri || '').trim();
+      const date = attendanceDateKey_(att.tanggal);
+      const key = makeKey(studentId, name);
+      const compound = key + '|' + date;
+      if (!date || key === 'name:') return err('Tanggal atau identitas santri tidak valid pada batch presensi.');
+      if (seen.has(compound)) return err('Ada santri yang tercantum lebih dari satu kali dalam batch. Tidak ada perubahan yang diterapkan.');
+      seen.add(compound);
 
-        const tipe = String(row[11] || '').trim();
-        if (tipe === 'setoran_kehadiran') {
-          hasSetoran = true;
-          if (att.kehadiran === 'Alfa') { skippedCount++; return; }
-        }
-        if (tipe === 'kehadiran' && foundIndex === -1) foundIndex = i;
+      let state = rowIndex.get(compound);
+      if (!state) {
+        state = { hasSetoran: false, attendanceIndex: -1 };
+        rowIndex.set(compound, state);
       }
 
-      if (foundIndex !== -1) {
-        sheet.getRange(foundIndex + 1, 13).setValue(att.kehadiran);
-        rows[foundIndex][12] = att.kehadiran;
-        updatedCount++;
-      } else if (!hasSetoran || att.kehadiran !== 'Alfa') {
-        const id = Utilities.getUuid();
-        const newRow = [id, att.nama_santri, att.kelas || '', att.halaqah || '',
-                       att.tanggal, '', '', '', 0, '', '', 'kehadiran', att.kehadiran];
-        if (idCol) {
-          while (newRow.length < idCol) newRow.push('');
-          newRow[idCol - 1] = requestedSantriId;
-        }
-        sheet.appendRow(newRow);
-        rows.push(newRow);
-        addedCount++;
+      // A setoran already marks the student Hadir. It takes precedence over any
+      // manual presence status and must never be overwritten by Alfa/Izin/Sakit.
+      if (state.hasSetoran) {
+        skippedCount++;
+        continue;
       }
+
+      if (state.attendanceIndex >= 0) {
+        updates.push({ rowIndex: state.attendanceIndex, status: att.kehadiran });
+        rows[state.attendanceIndex][12] = att.kehadiran;
+        state.attendanceIndex = state.attendanceIndex;
+      } else {
+        const newRow = Array(Math.max(rows[0] ? rows[0].length : 13, idCol || 0, 13)).fill('');
+        newRow[0] = Utilities.getUuid();
+        newRow[1] = name;
+        newRow[2] = att.kelas || '';
+        newRow[3] = att.halaqah || '';
+        newRow[4] = att.tanggal;
+        newRow[8] = 0;
+        newRow[11] = 'kehadiran';
+        newRow[12] = att.kehadiran;
+        if (idCol) newRow[idCol - 1] = studentId;
+        const virtualIndex = rows.length + pendingRows.length;
+        pendingRows.push(newRow);
+        state.attendanceIndex = virtualIndex;
+      }
+    }
+
+    updates.forEach(item => {
+      sheet.getRange(item.rowIndex + 1, 13).setValue(item.status);
     });
-    return ok({ message: 'Update: ' + updatedCount + ', Tambah: ' + addedCount + ', Skip: ' + skippedCount });
+
+    if (pendingRows.length) {
+      const firstRow = sheet.getLastRow() + 1;
+      sheet.getRange(firstRow, 1, pendingRows.length, pendingRows[0].length).setValues(pendingRows);
+    }
+
+    return ok({
+      message: 'Diperbarui: ' + updates.length + ', ditambahkan: ' +
+        pendingRows.length + ', dilewati karena sudah setor: ' + skippedCount,
+      updatedCount: updates.length,
+      addedCount: pendingRows.length,
+      skippedCount: skippedCount
+    });
   } catch (e) { return err(e.toString()); }
   finally { lock.releaseLock(); }
 }
@@ -1036,12 +1187,12 @@ function authorizeExistingRecord_(recordRow, idColumn, profile) {
   return false;
 }
 
-function getDataForProfile_(profile) {
+function getDataForProfile_(profile, masterData) {
   const records = getData();
   if (isAdminUser_(profile)) return records;
   const allowedHalls = getAuthorizedHalaqahs_(profile);
   if (!allowedHalls.size) return [];
-  const md = getMasterData();
+  const md = masterData && masterData.isOk ? masterData : getMasterData();
   if (!md.isOk) return [];
   const allowedIds = new Set((md.santri || [])
     .filter(s => allowedHalls.has(authNorm_(s.halaqah)))
@@ -1290,7 +1441,7 @@ function routeApi(action, payload, sessionToken) {
         const md = getMasterDataForProfile_(profile);
         if (!md.isOk) return err(md.message || 'Gagal baca master');
         return ok({
-          records: getDataForProfile_(profile),
+          records: getDataForProfile_(profile, md),
           masterSantri: md.santri || [],
           masterHalaqah: md.halaqah || [],
           masterKelas: md.kelas || []
@@ -1346,17 +1497,13 @@ function routeApi(action, payload, sessionToken) {
         return result;
       }
       case 'processBulkAttendance': {
-        const attendances = Array.isArray(payload) ? payload : [];
-        for (let i = 0; i < attendances.length; i++) {
-          const allowed = authorizeStudentPayload_(attendances[i], profile);
-          if (!allowed.isOk) return allowed;
-          if (allowed.student) Object.assign(attendances[i], {
-            santri_id: allowed.student.id, nama_santri: allowed.student.nama,
-            kelas: allowed.student.kelas, halaqah: allowed.student.halaqah
-          });
+        const prepared = authorizeAttendanceBatch_(Array.isArray(payload) ? payload : [], profile);
+        if (!prepared.isOk) return prepared;
+        const result = wrap(processBulkAttendance(prepared.attendances, prepared.masterIndex));
+        if (result.isOk && prepared.attendances.length) {
+          logAuditAction_(profile.username, 'Presensi Massal',
+            result.message || ('Jumlah: ' + prepared.attendances.length));
         }
-        const result = wrap(processBulkAttendance(attendances));
-        if (result.isOk) logAuditAction_(profile.username, 'Presensi Massal', result.message || ('Jumlah: ' + attendances.length));
         return result;
       }
 
