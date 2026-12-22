@@ -58,9 +58,12 @@ function setActiveInputDate_(value, rerender = true) {
     if (control && control.value !== next) control.value = next;
   });
   if (rerender) {
-    if (typeof renderRoster === 'function') renderRoster();
-    if (typeof renderStats === 'function') renderStats();
-    if (typeof window.renderInputCepat === 'function') window.renderInputCepat();
+    if (byId('view-dashboard') && !byId('view-dashboard').classList.contains('hidden') &&
+        typeof renderStats === 'function') renderStats();
+    if (byId('view-input') && !byId('view-input').classList.contains('hidden')) {
+      if (window.currentInputMode === 'roster' && typeof renderRoster === 'function') renderRoster();
+      else if (typeof window.renderInputCepat === 'function') window.renderInputCepat();
+    }
     updateAttendanceDraftUI_();
   }
   return next;
@@ -94,10 +97,11 @@ function updateAttendanceDraftUI_() {
   saveButton.textContent = 'Simpan ' + current.length + ' Presensi';
 }
 
-function stageAttendanceDraft_(student, status, date = getActiveDate()) {
+function stageAttendanceDraft_(student, status, date = getActiveDate(), savedStatusOverride) {
   const key = attendanceDraftKey_(student, date);
-  const dailyIndex = buildDailyActivityIndex_(activityRecords(), date);
-  const savedStatus = attendanceFor(student, dailyIndex);
+  const savedStatus = savedStatusOverride === undefined
+    ? attendanceFor(student, buildDailyActivityIndex_(activityRecords(), date))
+    : savedStatusOverride;
   if (!status) {
     attendanceDrafts_.delete(key);
   } else if (status === savedStatus) {
@@ -440,13 +444,17 @@ function applyRole() {
   if (!window.currentUser) return;
   if (byId("user-name-display")) byId("user-name-display").textContent = window.currentUser.username;
   if (byId("user-role-display")) byId("user-role-display").textContent = window.currentUser.role;
+  const isTeacher = window.currentUser.role === 'Guru';
   if (byId("nav-laporan")) byId("nav-laporan").style.display = "";
-  if (byId("nav-guru")) byId("nav-guru").style.display = window.currentUser.role === 'Guru' ? 'none' : '';
-  if (byId("nav-bottom-guru")) byId("nav-bottom-guru").style.display = window.currentUser.role === 'Guru' ? 'none' : '';
+  if (byId("nav-agenda")) byId("nav-agenda").style.display = isTeacher ? 'none' : '';
+  if (byId("nav-guru")) byId("nav-guru").style.display = isTeacher ? 'none' : '';
+  if (byId("nav-bottom-presensi")) byId("nav-bottom-presensi").classList.toggle('hidden', !isTeacher);
+  if (byId("nav-bottom-agenda")) byId("nav-bottom-agenda").classList.toggle('hidden', isTeacher);
+  if (byId("nav-bottom-admin")) byId("nav-bottom-admin").classList.toggle('hidden', isTeacher);
+  if (byId("tab-lap-3")) byId("tab-lap-3").style.display = "none";
+  if (byId("tab-lap-4")) byId("tab-lap-4").style.display = "none";
 
-  if (window.currentUser.role === 'Guru') {
-    byId("tab-lap-3").style.display = "none";
-    byId("tab-lap-4").style.display = "none";
+  if (isTeacher) {
     byId("nav-dashboard").click();
     
     setTimeout(() => {
@@ -488,7 +496,9 @@ function syncNav(targetView) {
     }
   });
   bottomNavBtns.forEach(b => {
-    const isActive = b.dataset.target === targetView;
+    const modeMatches = !b.dataset.mode ||
+      (b.dataset.mode === 'roster' ? window.currentInputMode === 'roster' : window.currentInputMode !== 'roster');
+    const isActive = b.dataset.target === targetView && modeMatches;
     b.classList.toggle('text-emerald-600', isActive);
     b.classList.toggle('text-stone-400', !isActive);
     b.setAttribute('aria-current', isActive ? 'page' : 'false');
@@ -569,6 +579,16 @@ window.goReportSection = function(targetId, tab, expandTarget) {
     target.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   setTimeout(prepareAndScroll, 80);
+};
+
+window.goAdminArea = function(tab, targetId) {
+  const nav = byId('nav-laporan');
+  if (nav) nav.click();
+  switchRaporTab(tab || 'lap-3');
+  setTimeout(() => {
+    const target = byId(targetId);
+    if (target) target.scrollIntoView({behavior:'smooth', block:'start'});
+  }, 100);
 };
 
 // FILTER GLOBAL
@@ -683,6 +703,22 @@ function populateLaporanSiswa() {
   students.forEach(s => option(sel, s.nama, s.nama));
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
 }
+function resetStudentFilters_() {
+  if (byId('f-search')) byId('f-search').value = '';
+  if (byId('search-input-cepat')) byId('search-input-cepat').value = '';
+  if (byId('f-halaqah')) byId('f-halaqah').value = '';
+  if (byId('f-kelas')) byId('f-kelas').value = '';
+  window.dispatchEvent(new Event('rhs:filters-reset'));
+  populateClassFilters();
+  if (!byId('view-dashboard').classList.contains('hidden')) renderStats();
+  if (!byId('view-input').classList.contains('hidden')) {
+    if (window.currentInputMode === 'roster') renderRoster();
+    else if (window.renderInputCepat) window.renderInputCepat();
+  }
+}
+if (byId('reset-student-filters')) byId('reset-student-filters').addEventListener('click', resetStudentFilters_);
+if (byId('reset-student-filters-mobile')) byId('reset-student-filters-mobile').addEventListener('click', resetStudentFilters_);
+
 function filteredStudents() { 
   const h = byId("f-halaqah").value; 
   const k = byId("f-kelas").value; 
@@ -721,6 +757,8 @@ function renderRoster() {
   
   students.forEach((student, i) => {
     const node = byId("roster-row-template").content.cloneNode(true);
+    const rowElement = node.querySelector('tr');
+    if (rowElement) rowElement.dataset.studentId = String(student.id || '');
     node.querySelector(".row-no").textContent = i + 1;
     node.querySelector(".row-name").textContent = student.nama;
     const todayRecords = dailyRecordsForStudent_(dailyIndex, student);
@@ -750,7 +788,7 @@ function renderRoster() {
         att.value = savedStatus;
         return;
       }
-      stageAttendanceDraft_(student, att.value, targetDate);
+      stageAttendanceDraft_(student, att.value, targetDate, savedStatus);
       const isDirty = attendanceDrafts_.has(draftKey);
       if (draftLabel) {
         draftLabel.textContent = isDirty ? 'Draft' : (savedStatus ? 'Tersimpan' : 'Belum diisi');
@@ -1934,10 +1972,16 @@ function applyBulkAttendanceStatus_(status, button) {
       " santri pada " + hallLabel + " tanggal " + date + "? Perubahan belum dikirim ke server sampai tombol Simpan Presensi ditekan.")) return;
 
   const dailyIndex = buildDailyActivityIndex_(activityRecords(), date);
+  let skippedSetoran = 0;
   students.forEach(student => {
+    const todaysRecords = dailyRecordsForStudent_(dailyIndex, student);
+    if (status === 'Alfa' && todaysRecords.some(record => record.tipe === 'setoran_kehadiran')) {
+      skippedSetoran++;
+      return;
+    }
     const current = attendanceFor(student, dailyIndex);
     if (current === status) return;
-    stageAttendanceDraft_(student, status, date);
+    stageAttendanceDraft_(student, status, date, current);
     const row = Array.from(document.querySelectorAll('#roster-list tr')).find(item =>
       item.querySelector('.row-name')?.textContent === student.nama
     );
@@ -1953,7 +1997,9 @@ function applyBulkAttendanceStatus_(status, button) {
     }
   });
   updateAttendanceDraftUI_();
-  showToast('Draft ' + status + ' dibuat untuk daftar yang sedang difilter. Tekan Simpan Presensi untuk menyimpan.');
+  showToast('Draft ' + status + ' dibuat. ' +
+    (skippedSetoran ? skippedSetoran + ' santri sudah setor dan tidak ditandai Alfa. ' : '') +
+    'Tekan Simpan Presensi untuk menyimpan.');
 }
 if (byId("btn-hadir-semua")) byId("btn-hadir-semua").addEventListener("click", function() {
   applyBulkAttendanceStatus_("Hadir", this);
@@ -2384,13 +2430,15 @@ if (byId("attendance-draft-save")) byId("attendance-draft-save").addEventListene
 if (byId("f-search")) {
   let studentSearchTimer_ = null;
   byId("f-search").addEventListener("input", () => {
+    if (byId("search-input-cepat") && byId("search-input-cepat").value !== byId("f-search").value) {
+      byId("search-input-cepat").value = byId("f-search").value;
+    }
     clearTimeout(studentSearchTimer_);
     studentSearchTimer_ = setTimeout(() => {
       if (!byId("view-dashboard").classList.contains("hidden")) renderStats();
       if (!byId("view-input").classList.contains("hidden")) {
-        if (byId("fast-mode-container") && !byId("fast-mode-container").classList.contains("hidden")) {
-          if (window.renderInputCepat) window.renderInputCepat();
-        } else renderRoster();
+        if (window.currentInputMode === 'roster') renderRoster();
+        else if (window.renderInputCepat) window.renderInputCepat();
       }
     }, 100);
   });
