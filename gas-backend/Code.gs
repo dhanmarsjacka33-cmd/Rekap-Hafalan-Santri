@@ -1187,31 +1187,31 @@ function authorizeExistingRecord_(recordRow, idColumn, profile) {
   return false;
 }
 
-function getDataForProfile_(profile, masterData) {
+function getDataForProfile_(profile, masterData, allowedHalls) {
   const records = getData();
   if (isAdminUser_(profile)) return records;
-  const allowedHalls = getAuthorizedHalaqahs_(profile);
-  if (!allowedHalls.size) return [];
+  const authorizedHalls = allowedHalls || getAuthorizedHalaqahs_(profile);
+  if (!authorizedHalls.size) return [];
   const md = masterData && masterData.isOk ? masterData : getMasterData();
   if (!md.isOk) return [];
   const allowedIds = new Set((md.santri || [])
-    .filter(s => allowedHalls.has(authNorm_(s.halaqah)))
+    .filter(s => authorizedHalls.has(authNorm_(s.halaqah)))
     .map(s => String(s.id)));
   return records.filter(r =>
     (r.santri_id && allowedIds.has(String(r.santri_id))) ||
-    (!r.santri_id && allowedHalls.has(authNorm_(r.halaqah)))
+    (!r.santri_id && authorizedHalls.has(authNorm_(r.halaqah)))
   );
 }
 
-function getMasterDataForProfile_(profile) {
+function getMasterDataForProfile_(profile, allowedHalls) {
   const result = getMasterData();
   if (!result.isOk || isAdminUser_(profile)) return result;
-  const allowedHalls = getAuthorizedHalaqahs_(profile);
-  const teacherSantri = (result.santri || []).filter(s => allowedHalls.has(authNorm_(s.halaqah)));
+  const authorizedHalls = allowedHalls || getAuthorizedHalaqahs_(profile);
+  const teacherSantri = (result.santri || []).filter(s => authorizedHalls.has(authNorm_(s.halaqah)));
   const teacherClasses = new Set(teacherSantri.map(s => authNorm_(s.kelas)));
   return ok({
     santri: teacherSantri,
-    halaqah: (result.halaqah || []).filter(h => allowedHalls.has(authNorm_(h.nama))),
+    halaqah: (result.halaqah || []).filter(h => authorizedHalls.has(authNorm_(h.nama))),
     kelas: (result.kelas || []).filter(k => teacherClasses.has(authNorm_(k.nama)))
   });
 }
@@ -1438,10 +1438,11 @@ function routeApi(action, payload, sessionToken) {
 
     switch (action) {
       case 'getAll': {
-        const md = getMasterDataForProfile_(profile);
+        const authorizedHalls = isAdminUser_(profile) ? null : getAuthorizedHalaqahs_(profile);
+        const md = getMasterDataForProfile_(profile, authorizedHalls);
         if (!md.isOk) return err(md.message || 'Gagal baca master');
         return ok({
-          records: getDataForProfile_(profile, md),
+          records: getDataForProfile_(profile, md, authorizedHalls),
           masterSantri: md.santri || [],
           masterHalaqah: md.halaqah || [],
           masterKelas: md.kelas || []
