@@ -1800,23 +1800,65 @@ async function renderTeacherAccess() {
   }
 }
 
-async function renderAuditLog() {
-    const list = byId("audit-log-list"); if (!list) return;
-    list.innerHTML = '<tr><td colspan="4" class="text-center py-4">Memuat data...</td></tr>';
-    try {
-        const res = await window.dataSdk.getAuditLogs();
-        if (res.isOk) {
-            list.innerHTML = res.logs.map(l => `
-                <tr class="border-b border-stone-100 hover:bg-stone-50">
-                    <td class="px-4 py-2 text-xs text-stone-500">${new Date(l.timestamp).toLocaleString("id-ID")}</td>
-                    <td class="px-4 py-2 font-semibold text-xs">${esc(l.user)}</td>
-                    <td class="px-4 py-2 text-xs"><span class="bg-blue-100 text-blue-700 px-2 py-1 rounded">${esc(l.action)}</span></td>
-                    <td class="px-4 py-2 text-xs text-stone-600">${esc(l.details)}</td>
-                </tr>
-            `).join('');
-            if (res.logs.length === 0) list.innerHTML = '<tr><td colspan="4" class="text-center py-4">Belum ada log.</td></tr>';
-        }
-    } catch(e) { list.innerHTML = '<tr><td colspan="4" class="text-center text-rose-500 py-4">Gagal memuat log.</td></tr>'; }
+let auditLogCache_ = null;
+let auditLogVisibleCount_ = 50;
+
+async function renderAuditLog(forceRefresh = false) {
+  const list = byId("audit-log-list");
+  if (!list) return;
+  const moreWrap = byId("audit-log-more");
+  list.innerHTML = '<tr><td colspan="4" class="text-center py-4">Memuat data...</td></tr>';
+  try {
+    if (forceRefresh || !Array.isArray(auditLogCache_)) {
+      const result = await window.dataSdk.getAuditLogs();
+      if (!result || !result.isOk) throw new Error(result && result.message || 'Gagal memuat audit log.');
+      auditLogCache_ = Array.isArray(result.logs) ? result.logs : [];
+      auditLogVisibleCount_ = 50;
+    }
+
+    const visible = auditLogCache_.slice(0, auditLogVisibleCount_);
+    list.innerHTML = visible.map(log => `
+      <tr class="border-b border-stone-100 hover:bg-stone-50">
+        <td class="px-4 py-2 text-xs text-stone-500">${new Date(log.timestamp).toLocaleString("id-ID")}</td>
+        <td class="px-4 py-2 font-semibold text-xs">${esc(log.user)}</td>
+        <td class="px-4 py-2 text-xs"><span class="bg-blue-100 text-blue-700 px-2 py-1 rounded">${esc(log.action)}</span></td>
+        <td class="px-4 py-2 text-xs text-stone-600">${esc(log.details)}</td>
+      </tr>
+    `).join('');
+
+    if (!auditLogCache_.length) {
+      list.innerHTML = '<tr><td colspan="4" class="text-center py-4">Belum ada log.</td></tr>';
+      if (moreWrap) moreWrap.innerHTML = '';
+      return;
+    }
+
+    if (moreWrap) {
+      moreWrap.innerHTML = '';
+      const info = document.createElement('p');
+      info.className = 'text-xs text-stone-500';
+      info.textContent = 'Menampilkan ' + visible.length + ' dari ' + auditLogCache_.length + ' catatan audit.';
+      moreWrap.appendChild(info);
+      if (visible.length < auditLogCache_.length) {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'btn-outline w-full text-sm mt-2';
+        more.textContent = 'Muat 50 Catatan Berikutnya';
+        more.addEventListener('click', () => {
+          auditLogVisibleCount_ += 50;
+          renderAuditLog(false);
+        });
+        moreWrap.appendChild(more);
+      }
+    }
+  } catch (error) {
+    list.innerHTML = '<tr><td colspan="4" class="text-center text-rose-500 py-4">' +
+      esc(error.message || 'Gagal memuat log.') + '</td></tr>';
+    if (moreWrap) moreWrap.innerHTML = '';
+  }
+}
+
+if (byId('refresh-audit-btn')) {
+  byId('refresh-audit-btn').addEventListener('click', () => renderAuditLog(true));
 }
 
 let editingAgendaRecord_ = null;
