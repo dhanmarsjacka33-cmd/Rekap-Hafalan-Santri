@@ -75,7 +75,7 @@ function doPost(e) {
       return jsonResponse(err('No payload received'));
     }
 
-    const result = routeApi(req.action, req.payload);
+    const result = routeApi(req.action, req.payload, req.sessionToken);
     return jsonResponse(result);
   } catch (errObj) {
     return jsonResponse(err(errObj.toString()));
@@ -936,15 +936,15 @@ function getAuditLogsForAdmin_() {
 // ============================================================
 // API ROUTER
 // ============================================================
-function routeApi(action, payload) {
+function routeApi(action, payload, sessionToken) {
   try {
     payload = payload || {};
     if (action === 'ping') return ok({ message: 'pong', ts: new Date().toISOString() });
     if (action === 'login') return loginRhsUser_(payload);
-    if (action === 'validateSession') return validateRhsSession_(payload);
-    if (action === 'logout') return logoutRhsUser_(payload);
+    if (action === 'validateSession') return validateRhsSession_({ sessionToken: sessionToken || payload.sessionToken });
+    if (action === 'logout') return logoutRhsUser_({ sessionToken: sessionToken || payload.sessionToken });
 
-    const profile = getRhsSession_(payload);
+    const profile = getRhsSession_({ sessionToken: sessionToken || payload.sessionToken });
     if (!profile) return err('Sesi login berakhir. Silakan masuk kembali.', { code: 'AUTH_REQUIRED' });
 
     switch (action) {
