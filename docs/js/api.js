@@ -3,11 +3,9 @@ async function gasCall(action, payload = {}, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  if (window.currentUser) payload.user = window.currentUser.username;
-  if (!['login', 'ping'].includes(action)) {
-    const sessionToken = sessionStorage.getItem('rhs_session');
-    if (sessionToken) payload.sessionToken = sessionToken;
-  }
+  const sessionToken = !['login', 'ping'].includes(action)
+    ? sessionStorage.getItem('rhs_session')
+    : '';
 
   try {
     // Kirim JSON sebagai text/plain agar request POST termasuk CORS-safelisted
@@ -17,7 +15,7 @@ async function gasCall(action, payload = {}, options = {}) {
       mode: 'cors',
       redirect: 'follow',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: action, payload: payload }),
+      body: JSON.stringify({ action: action, payload: payload, sessionToken: sessionToken || '' }),
       signal: controller.signal,
     });
 
