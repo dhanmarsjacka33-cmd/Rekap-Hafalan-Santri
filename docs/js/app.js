@@ -425,8 +425,26 @@ if (byId("login-form")) {
   });
 }
 
-if (byId('open-help-btn')) byId('open-help-btn').addEventListener('click', () => byId('help-modal')?.classList.remove('hidden'));
-if (byId('close-help-btn')) byId('close-help-btn').addEventListener('click', () => byId('help-modal')?.classList.add('hidden'));
+function openHelpModal_() {
+  byId('help-modal')?.classList.remove('hidden');
+  byId('close-help-btn')?.focus();
+}
+function closeHelpModal_() {
+  byId('help-modal')?.classList.add('hidden');
+}
+['open-help-btn', 'input-help-btn', 'laporan-help-btn', 'admin-help-btn'].forEach(id => {
+  if (byId(id)) byId(id).addEventListener('click', openHelpModal_);
+});
+if (byId('close-help-btn')) byId('close-help-btn').addEventListener('click', closeHelpModal_);
+if (byId('help-modal')) byId('help-modal').addEventListener('click', event => {
+  if (event.target === byId('help-modal')) closeHelpModal_();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    if (byId('help-modal') && !byId('help-modal').classList.contains('hidden')) closeHelpModal_();
+    if (byId('agenda-detail-modal') && !byId('agenda-detail-modal').classList.contains('hidden')) closeAgendaDetail_();
+  }
+});
 if (byId('help-go-input')) byId('help-go-input').addEventListener('click', () => {
   byId('help-modal')?.classList.add('hidden');
   byId('nav-input')?.click();
