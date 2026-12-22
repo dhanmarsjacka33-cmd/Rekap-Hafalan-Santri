@@ -717,6 +717,23 @@ async function renderCharts(hadir, sakit, izin, alfa, belumDiisi, lancar, perbai
   }
 }
 
+function updateDashboardConnectionStatus() {
+  const badge = byId("dash-connection-status");
+  const dot = byId("dash-connection-dot");
+  const label = byId("dash-connection-label");
+  if (!badge || !dot || !label) return;
+  const online = typeof navigator === "undefined" ? true : !!navigator.onLine;
+  label.textContent = online ? "Online" : "Offline";
+  badge.className = online
+    ? "inline-flex items-center gap-2 bg-[#26372d] rounded-full px-3 py-2 text-xs font-semibold text-emerald-200"
+    : "inline-flex items-center gap-2 bg-rose-950/70 rounded-full px-3 py-2 text-xs font-semibold text-rose-200";
+  dot.className = online
+    ? "w-2 h-2 rounded-full bg-emerald-400"
+    : "w-2 h-2 rounded-full bg-rose-400";
+}
+window.addEventListener("online", updateDashboardConnectionStatus);
+window.addEventListener("offline", updateDashboardConnectionStatus);
+
 function renderDashboardFollowups(items) {
   const list = byId("dash-followup-list");
   const count = byId("dash-followup-count");
@@ -817,6 +834,7 @@ function renderStats() {
   if (byId("dash-date")) byId("dash-date").textContent = new Date(targetDate + "T12:00:00").toLocaleDateString("id-ID", {
     weekday: "long", day: "numeric", month: "long", year: "numeric"
   });
+  updateDashboardConnectionStatus();
   if (byId("dash-greeting-user")) {
     byId("dash-greeting-user").textContent =
       (window.currentUser && window.currentUser.role === "Guru" ? "Assalamu'alaikum, " : "Assalamu'alaikum, Admin ") +
