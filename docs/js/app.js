@@ -592,7 +592,10 @@ navBtns.forEach(btn => {
     }
     if (targetView === 'view-laporan') switchRaporTab('lap-1');
     if (targetView === 'view-dashboard') renderAll();
-    if (targetView === 'view-guru') renderTeacherActivity();
+    if (targetView === 'view-guru') {
+      renderTeacherActivity();
+      if (window.currentUser && window.currentUser.role !== 'Guru') switchRaporTab('lap-3');
+    }
     window.scrollTo(0, 0);
   });
 });
@@ -650,8 +653,7 @@ window.goReportSection = function(targetId, tab, expandTarget) {
 };
 
 window.goAdminArea = function(tab, targetId) {
-  const nav = byId('nav-laporan');
-  if (nav) nav.click();
+  if (byId('nav-guru')) byId('nav-guru').click();
   switchRaporTab(tab || 'lap-3');
   setTimeout(() => {
     const target = byId(targetId);
@@ -1943,7 +1945,21 @@ function renderAll() {
   }
 
   if (visible("view-agenda")) initCalendar();
-  if (visible("view-guru")) renderTeacherActivity();
+  if (visible("view-guru")) {
+    renderTeacherActivity();
+    if (window.currentUser && window.currentUser.role !== "Guru") {
+      if (visible("lap-3")) {
+        renderTeachers();
+        populateAdminFilters();
+        renderAdminStudents();
+        renderAdminClasses();
+        renderAdminUsers();
+        renderTeacherAccess();
+      } else if (visible("lap-4")) {
+        renderAuditLog();
+      }
+    }
+  }
   if (window.lucide) lucide.createIcons();
 }
 window.render = renderAll;
