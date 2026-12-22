@@ -178,6 +178,7 @@ function renderInputCepat() {
   }
 
   container.innerHTML = '';
+  const fragment = document.createDocumentFragment();
   const pageStudents = students.slice(0, visibleInputCount);
   if (!pageStudents.length) {
     container.innerHTML = '<p class="text-center text-stone-500 py-10">Tidak ada santri yang cocok dengan filter.</p>';
@@ -245,9 +246,14 @@ function renderInputCepat() {
     if (isExpanded) {
       const formTemplate = document.getElementById('quick-form-template');
       if (formTemplate) formHost.appendChild(formTemplate.content.cloneNode(true));
-      else formHost.innerHTML = '<div class="quick-form hidden"></div>';
+      else {
+        expandedQuickStudentId = '';
+        showToast('Formulir input belum termuat. Muat ulang aplikasi.', true);
+      }
     }
 
+    const openFormButton = card.querySelector('.btn-open-form');
+    openFormButton.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
     card.querySelector('.btn-open-form').addEventListener('click', () => {
       expandedQuickStudentId = isExpanded ? '' : studentKey;
       renderInputCepat();
@@ -421,9 +427,10 @@ card.querySelector('.btn-simpan').addEventListener('click', async event => {
 
     }
 
-    container.appendChild(card);
+    fragment.appendChild(card);
   });
 
+  container.appendChild(fragment);
   if (students.length > visibleInputCount) {
     const moreWrap = document.createElement('div');
     moreWrap.className = 'text-center py-3';
