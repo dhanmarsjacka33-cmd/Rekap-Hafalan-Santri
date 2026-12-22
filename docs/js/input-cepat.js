@@ -267,6 +267,10 @@ function renderInputCepat() {
 
     const form = card.querySelector('.quick-form');
     if (form) {
+form.querySelector('.btn-cancel-form').addEventListener('click', () => {
+  expandedQuickStudentId = '';
+  renderInputCepat();
+});
 const juzSel = card.querySelector('.fm-juz');
 const surahSel = card.querySelector('.fm-surah');
 const tipeSel = card.querySelector('.fm-tipe');
