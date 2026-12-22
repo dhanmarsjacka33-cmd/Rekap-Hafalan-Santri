@@ -559,6 +559,16 @@ const navBtns = document.querySelectorAll('.nav-btn');
 const bottomNavBtns = document.querySelectorAll('.nav-bottom-btn');
 const views = ['view-dashboard', 'view-input', 'view-laporan', 'view-agenda', 'view-guru'];
 
+function updateStudentSearchVisibility_() {
+  const inputActive = !!byId('view-input') && !byId('view-input').classList.contains('hidden');
+  const quickActive = inputActive && byId('fast-mode-container') &&
+    !byId('fast-mode-container').classList.contains('hidden');
+  const globalSearch = byId('global-student-search-wrap');
+  const quickSearch = byId('quick-student-search-wrap');
+  if (globalSearch) globalSearch.classList.toggle('hidden', quickActive);
+  if (quickSearch) quickSearch.classList.toggle('hidden', !quickActive);
+}
+
 function syncNav(targetView) {
   navBtns.forEach(b => {
     const isActive = b.id === 'nav-' + targetView.split('-')[1];
@@ -577,6 +587,7 @@ function syncNav(targetView) {
     b.classList.toggle('text-stone-400', !isActive);
     b.setAttribute('aria-current', isActive ? 'page' : 'false');
   });
+  updateStudentSearchVisibility_();
 }
 
 navBtns.forEach(btn => {
