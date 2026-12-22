@@ -313,7 +313,19 @@
     <div id="view-laporan" class="space-y-6 hidden soft-enter pb-24">
       <div class="flex justify-center mb-4 overflow-x-auto"><div class="bg-stone-200 p-1 rounded-xl flex gap-1 whitespace-nowrap"><button id="tab-lap-1" class="px-4 py-2 rounded-lg text-xs md:text-sm font-bold bg-white text-emerald-700 shadow-sm transition-all" onclick="switchRaporTab('lap-1')">Rekap & Rapor</button><button id="tab-lap-2" class="px-4 py-2 rounded-lg text-xs md:text-sm font-bold text-stone-500 hover:text-stone-700 transition-all" onclick="switchRaporTab('lap-2')">Log & Mutasi</button><button id="tab-lap-3" class="px-4 py-2 rounded-lg text-xs md:text-sm font-bold text-stone-500 hover:text-stone-700 transition-all" onclick="switchRaporTab('lap-3')">Manajemen Data</button><button id="tab-lap-4" class="px-4 py-2 rounded-lg text-xs md:text-sm font-bold text-stone-500 hover:text-stone-700 transition-all" onclick="switchRaporTab('lap-4')">Audit Log</button></div></div>
       <div id="lap-1" class="space-y-6">
-        <section class="canva-card rounded-2xl p-5 shadow-sm">
+        <section class="canva-card rounded-xl p-3 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div><h2 class="text-sm font-bold text-stone-800">Menu Laporan</h2><p class="text-xs text-stone-500 mt-0.5">Pilih jenis laporan yang ingin dibuka.</p></div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="btn-outline text-xs px-3 py-2" onclick="goReportSection('section-rapor-santri','lap-1')">Rapor Santri</button>
+              <button type="button" class="btn-outline text-xs px-3 py-2" onclick="goReportSection('section-rekap-kelas','lap-1')">Rekap Kelas</button>
+              <button type="button" class="btn-outline text-xs px-3 py-2" onclick="goReportSection('monitor-halaqah-panel','lap-1')">Rekap Halaqah</button>
+              <button type="button" class="btn-outline text-xs px-3 py-2" onclick="goReportSection('rekap-ujian-body','lap-1',true)">Nilai Ujian</button>
+              <button type="button" class="btn-outline text-xs px-3 py-2" onclick="goReportSection('lap-2','lap-2')">Riwayat</button>
+            </div>
+          </div>
+        </section>
+        <section id="section-rekap-bulanan" class="canva-card rounded-2xl p-5 shadow-sm">
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-2 cursor-pointer hover:bg-stone-50 p-2 -mx-2 rounded-lg transition-colors" onclick="document.getElementById('rekap-grid-body').classList.toggle('hidden'); document.getElementById('icon-col-rekap').classList.toggle('rotate-180');">
             <div><h2 class="text-xl font-bold flex items-center gap-2">Rekap Bulanan (Grid) <i id="icon-col-rekap" data-lucide="chevron-down" style="width:20px;height:20px" class="transition-transform duration-300"></i></h2><p class="text-stone-500 text-sm mt-1">Total kehadiran dan setoran per bulan.</p></div>
             <div class="flex flex-wrap items-center gap-2" onclick="event.stopPropagation()"><div class="flex items-center gap-2 bg-[#fcfaf5] p-2 rounded-xl border border-[#e4dccb]"><label class="text-[11px] font-bold text-stone-500 uppercase tracking-wide whitespace-nowrap" for="rekap-bulan-input">Bulan:</label><input type="month" id="rekap-bulan-input" class="field-input !py-1 !px-2 !w-auto text-sm font-bold bg-white text-[#1f6f54]"></div><button id="print-rekap-btn" type="button" class="canva-button rounded-lg px-3 py-2 font-semibold inline-flex items-center gap-1.5 text-sm"><i data-lucide="printer" style="width:16px;height:16px"></i> Cetak</button></div>
@@ -325,13 +337,13 @@
           </div>
         </section>
 
-        <section class="canva-card rounded-2xl p-5 shadow-sm">
-          <div class="flex items-center gap-2 mb-3"><div class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#dff3e7] text-[#377c6b]"><i data-lucide="file-text" style="width:15px;height:15px"></i></div><h2 class="text-lg font-bold">Laporan / Rapor Santri</h2></div>
+        <section id="section-rapor-santri" class="canva-card rounded-2xl p-5 shadow-sm">
+          <div class="flex items-center gap-2 mb-3"><div class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#dff3e7] text-[#377c6b]"><i data-lucide="file-text" style="width:15px;height:15px"></i></div><h2 class="text-lg font-bold">Rapor Santri</h2></div>
           <p class="text-stone-500 text-xs mb-4">Pilih parameter untuk generate rapor.</p>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 mb-5"><div><label class="mb-1 block text-xs font-bold" for="laporan-halaqah">Halaqah</label><select id="laporan-halaqah" class="field-input filter-select"></select></div><div><label class="mb-1 block text-xs font-bold" for="laporan-kelas">Kelas</label><select id="laporan-kelas" class="field-input filter-select"></select></div><div class="lg:col-span-2"><label class="mb-1 block text-xs font-bold" for="laporan-siswa">Nama Santri</label><select id="laporan-siswa" class="field-input filter-select"></select></div><div><label class="mb-1 block text-xs font-bold" for="laporan-target">Target Sabaq (Juz)</label><input id="laporan-target" type="number" min="1" value="1" class="field-input text-xs"></div><div><label class="mb-1 block text-xs font-bold text-indigo-700" for="laporan-hafalan-saat-ini">Hafalan Saat Ini (Juz)</label><input id="laporan-hafalan-saat-ini" type="number" min="1" value="1" class="field-input text-xs border-indigo-200"></div></div>
           <div class="grid grid-cols-2 gap-3 sm:w-1/2 mb-5"><div><label class="mb-1 block text-xs font-bold" for="laporan-start">Mulai Tgl</label><input id="laporan-start" type="date" class="field-input text-xs"></div><div><label class="mb-1 block text-xs font-bold" for="laporan-end">Sampai</label><input id="laporan-end" type="date" class="field-input text-xs"></div></div>
           <div class="flex flex-wrap gap-2"><button id="generate-report-btn" type="button" class="canva-button rounded-xl px-5 py-2.5 text-sm font-bold shadow-sm">Tampilkan Rapor</button><button id="print-rapor-btn" type="button" class="hidden rounded-xl px-5 py-2.5 text-sm font-bold shadow-sm bg-red-700 text-white hover:opacity-90 inline-flex items-center gap-2"><i data-lucide="printer" style="width:16px;height:16px"></i> Cetak Rapor</button><button id="print-rapor-massal-btn" type="button" class="rounded-xl px-5 py-2.5 text-sm font-bold shadow-sm bg-emerald-700 text-white hover:opacity-90 inline-flex items-center gap-2"><i data-lucide="printer" style="width:16px;height:16px"></i> Cetak Rapor Massal</button></div>
-          <div class="mt-5 rounded-xl border border-[#d8e5dd] bg-[#f7fbf8] p-4">
+          <div id="section-rekap-kelas" class="mt-5 rounded-xl border border-[#d8e5dd] bg-[#f7fbf8] p-4">
             <div class="mb-3">
               <p class="text-[10px] font-bold tracking-[.14em] text-emerald-700 uppercase">EKSPOR PER KELAS</p>
               <h3 class="text-base font-bold text-stone-800 mt-1">Rekap Hafalan & Nilai Satu Kelas</h3>
@@ -345,7 +357,7 @@
             <p class="text-[11px] text-stone-500 mt-2">File rekap memuat PTS, PAS, rincian Tahsin/Iqra, dan daftar santri sesuai filter pada lembar terpisah. Tombol Daftar Halaqah & Santri mengunduh seluruh daftar halaqah, guru pengampu, serta santri aktif/nonaktif.</p>
           </div>
 
-          <div id="monitor-halaqah-panel" class="hidden mt-5 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+          <div id="monitor-halaqah-panel" data-report-section="rekap-halaqah" class="hidden mt-5 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
             <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
               <div>
                 <p class="text-[10px] font-bold tracking-[.14em] text-amber-700 uppercase">MONITORING INPUT</p>
@@ -496,7 +508,7 @@
           </div>
         </section>
 
-        <section class="canva-card rounded-2xl p-5 shadow-sm mt-6">
+        <section id="section-nilai-ujian" class="canva-card rounded-2xl p-5 shadow-sm mt-6">
           <div class="flex justify-between items-center mb-2 cursor-pointer hover:bg-stone-50 p-2 -mx-2 rounded-lg transition-colors" onclick="document.getElementById('rekap-ujian-body').classList.toggle('hidden'); document.getElementById('icon-ujian-rekap').classList.toggle('rotate-180');">
             <div><h2 class="text-xl font-bold flex items-center gap-2">Rekap Hasil Ujian Global <i id="icon-ujian-rekap" data-lucide="chevron-down" style="width:20px;height:20px" class="transition-transform duration-300"></i></h2></div>
           </div>
