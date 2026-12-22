@@ -421,6 +421,19 @@ function switchRaporTab(tab) {
   if (tab === 'lap-4') { renderAuditLog(); }
 }
 
+window.goReportSection = function(targetId, tab, expandTarget) {
+  const targetTab = tab || "lap-1";
+  switchRaporTab(targetTab);
+  const prepareAndScroll = () => {
+    const target = byId(targetId);
+    if (!target) return;
+    if (expandTarget) target.classList.remove("hidden");
+    if (targetId === "monitor-halaqah-panel") renderMonitorInputHalaqah();
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  setTimeout(prepareAndScroll, 80);
+};
+
 // FILTER GLOBAL
 if (byId('toggle-filter-btn')) {
   byId('toggle-filter-btn').addEventListener('click', () => {
