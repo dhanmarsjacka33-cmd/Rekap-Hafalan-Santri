@@ -151,7 +151,7 @@ function buildDailyActivityIndex_(records, targetDate) {
         !["setoran_kehadiran", "kehadiran"].includes(String(record.tipe || ""))) return;
     const id = String(record.santri_id || "").trim();
     const nameKey = normalizeStudentKey(record.nama_santri);
-    const key = id ? "id:" + id : (nameKey ? "name:" + nameKey : "");
+    const key = id ? "id:" + id : (nameKey ? "legacy:" + nameKey : "");
     if (!key) return;
     if (!index.has(key)) index.set(key, []);
     index.get(key).push(record);
@@ -162,8 +162,18 @@ function buildDailyActivityIndex_(records, targetDate) {
 function dailyRecordsForStudent_(index, student) {
   const id = String(student && student.id || "").trim();
   const nameKey = normalizeStudentKey(student && student.nama);
-  const records = id ? index.get("id:" + id) : index.get("name:" + nameKey);
-  return records || [];
+  if (!id) return index.get("legacy:" + nameKey) || [];
+  const records = [...(index.get("id:" + id) || [])];
+  if (nameKey) {
+    const activeNameMatches = (window.masterSantri || []).filter(item =>
+      normalizeStudentKey(item.nama) === nameKey &&
+      normalizeStudentKey(item.status || "Aktif") === "aktif"
+    );
+    if (activeNameMatches.length === 1) {
+      records.push(...(index.get("legacy:" + nameKey) || []));
+    }
+  }
+  return records;
 }
 function recordBelongsToStudentInCurrentHalaqah(record, student) {
   const recordId = String(record && record.santri_id || "").trim();
