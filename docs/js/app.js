@@ -839,7 +839,7 @@ function renderRoster() {
           ? 'attendance-row-draft inline-flex rounded-full bg-amber-100 text-amber-800 px-2 py-1 text-xs font-bold'
           : 'attendance-row-draft inline-flex rounded-full bg-stone-100 text-stone-500 px-2 py-1 text-xs font-semibold';
       }
-      node.classList.toggle('attendance-row-dirty', isDirty);
+      if (rowElement) rowElement.classList.toggle('attendance-row-dirty', isDirty);
     };
     att.addEventListener('change', markDraft);
     if (draftLabel) {
@@ -849,7 +849,7 @@ function renderRoster() {
         ? 'attendance-row-draft inline-flex rounded-full bg-amber-100 text-amber-800 px-2 py-1 text-xs font-bold'
         : 'attendance-row-draft inline-flex rounded-full bg-stone-100 text-stone-500 px-2 py-1 text-xs font-semibold';
     }
-    node.classList.toggle('attendance-row-dirty', attendanceDrafts_.has(draftKey));
+    if (rowElement) rowElement.classList.toggle('attendance-row-dirty', attendanceDrafts_.has(draftKey));
     node.querySelector(".open-setoran").addEventListener("click", () => window.openSetoran(student));
     node.querySelector(".open-ujian").addEventListener("click", () => openUjian(student));
     node.querySelector(".edit-student").addEventListener("click", () => openProfileModal("student", student));
