@@ -524,7 +524,13 @@
     const semesterSelect = $("rhs-filter-semester");
     if (![programSelect, hallSelect, classSelect, yearSelect, semesterSelect].every(Boolean)) return;
 
-    fillFilter(programSelect, rows.map(r => r.jenis_program || programFromExamType(examTypeOf(r))), "Semua Program");
+    fillFilter(programSelect, [
+      ...rows.map(r => r.jenis_program || programFromExamType(examTypeOf(r))),
+      ...(window.masterHalaqah || []).filter(h => String(h.status || "Aktif") === "Aktif")
+        .map(h => PROGRAMS.includes(String(h.jenis_program || "")) ? h.jenis_program : "Belum ditentukan"),
+      ...(window.masterSantri || []).filter(student => String(student.status || "Aktif") === "Aktif")
+        .map(student => window.getHalaqahProgram(student) || "Belum ditentukan")
+    ], "Semua Program");
     fillFilter(hallSelect, [
       ...rows.map(r => r.halaqah),
       ...(window.masterHalaqah || []).filter(h => String(h.status || "Aktif") === "Aktif").map(h => h.nama)
@@ -574,7 +580,10 @@
     // Roster aktif tetap tampil walau belum memiliki catatan ujian pada periode terpilih.
     (window.masterSantri || [])
       .filter(student => String(student.status || "Aktif") === "Aktif")
-      .filter(student => !programFilter || window.getHalaqahProgram(student) === programFilter)
+      .filter(student => !programFilter ||
+        (programFilter === "Belum ditentukan"
+          ? !window.getHalaqahProgram(student)
+          : window.getHalaqahProgram(student) === programFilter))
       .filter(student => !hallFilter || norm(student.halaqah) === norm(hallFilter))
       .filter(student => !classFilter || norm(student.kelas) === norm(classFilter))
       .forEach(student => {
