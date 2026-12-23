@@ -1,0 +1,54 @@
+# Aktivasi Modul Program Halaqah dan Penilaian Akademik
+
+Frontend GitHub Pages sudah disiapkan. Backend Google Apps Script harus diperbarui pada project GAS yang terhubung ke spreadsheet agar kolom baru, backup, dan validasi server aktif.
+
+## 1. Perbarui sumber backend
+
+1. Buka project Google Apps Script yang saat ini dipakai aplikasi Rekap Hafalan Santri.
+2. Buat versi/backup project terlebih dahulu melalui fitur Version History atau salin project.
+3. Buka file `Code.gs` di project tersebut.
+4. Ganti isi file `Code.gs` dengan isi terbaru dari [gas-backend/Code.gs](./Code.gs).
+5. Jangan menghapus file GAS lain yang sudah ada, seperti `AuditDataSantri.gs` atau `DiagnosaLoginJacka.gs`.
+6. Simpan project dan selesaikan permintaan otorisasi Google jika muncul.
+
+## 2. Terbitkan versi Web App baru
+
+1. Pilih **Deploy → Manage deployments**.
+2. Edit deployment Web App yang saat ini digunakan aplikasi.
+3. Pilih **New version**, lalu deploy.
+4. Pertahankan pengaturan akses dan eksekusi yang sama dengan deployment aktif sebelumnya. Jangan membuat deployment baru dengan URL berbeda kecuali memang diperlukan.
+5. Pastikan frontend tetap menggunakan URL GAS `/exec` yang aktif.
+
+## 3. Migrasi otomatis yang aman
+
+Migrasi berjalan ketika backend versi baru pertama kali dipanggil. Sebelum menambahkan header baru, backend akan menyalin sheet aktif yang terdampak ke sheet bernama `Backup_Akademik_...`.
+
+Backend akan menambahkan kolom berikut tanpa memindahkan atau menghapus kolom lama:
+
+- `Master_Halaqah`: `Jenis Program`
+- `Master_Santri`: `Halaqah ID`
+- `Database`: `Santri ID`, `Halaqah ID`, `Jenis Program`, `Tahun Ajaran`, `Semester`, `Periode`, `Status Penilaian` (kolom yang sudah ada tidak digandakan).
+
+Hasil backup dan catatan migrasi muncul pada sheet `Laporan_Migrasi_Akademik`. Relasi santri ke Halaqah lama hanya diisi otomatis bila nama Halaqah cocok tepat dan hanya ada satu kandidat. Nama yang tidak cocok atau ganda dibiarkan kosong dan dicatat; tidak ditebak.
+
+Catatan transaksi historis tidak diberi periode UTS/UAS atau snapshot program secara spekulatif. Arsip lama tetap dipertahankan.
+
+## 4. Konfigurasi yang perlu dilakukan Admin
+
+1. Buka **Manajemen Halaqah**.
+2. Edit setiap Halaqah aktif dan tetapkan jenis program **Tahfidz** atau **Tahsin / Iqra**. Halaqah lama yang belum memiliki program akan ditandai sebagai belum ditentukan.
+3. Periksa bagian **Rekap UTS dan UAS**. Catatan lama berlabel umum `Ujian Tahsin/Iqra` tampil dalam bagian verifikasi. Admin harus melihat arsip ujian untuk menentukan UTS atau UAS sebelum menyimpan klasifikasi.
+4. Isi Tahun Ajaran dan Semester ketika mencatat ujian baru. Status penilaian dapat berupa `Sudah Dinilai`, `Belum Dinilai`, `Tidak Mengikuti`, atau `Dikecualikan`.
+
+## 5. Pemeriksaan setelah aktivasi
+
+- Muat ulang aplikasi dan pastikan Admin dapat mengatur jenis program Halaqah.
+- Pastikan akun Guru hanya melihat Halaqah sesuai penugasannya.
+- Uji input satu catatan Tahfidz dan satu catatan Tahsin/Iqra pada santri uji.
+- Periksa snapshot `Halaqah ID` dan `Jenis Program` pada sheet Database.
+- Periksa gradebook, rapor, ekspor Excel, dan ekspor CSV.
+- Jangan klasifikasikan data ujian lama sebelum diperiksa terhadap arsip lembaga.
+
+## Catatan rumus nilai
+
+Modul mempertahankan komponen dan cara hitung yang sudah digunakan oleh form ujian saat ini. Tidak ada bobot atau rumus baru yang ditambahkan karena ketentuan bobot resmi lembaga belum diberikan.
