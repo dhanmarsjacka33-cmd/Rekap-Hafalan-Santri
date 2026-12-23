@@ -2494,9 +2494,15 @@ if (byId("mutasi-form")) byId("mutasi-form").addEventListener("submit", async e 
   e.preventDefault(); const btn = byId("mutasi-submit"); btn.disabled = true; const error = byId("mutasi-error"); error.classList.add("hidden"); const namaSantri = byId("mutasi-siswa").value; const student = studentList().find(s => s.nama === namaSantri); if (!student) { error.textContent = "Santri tidak ditemukan."; error.classList.remove("hidden"); btn.disabled = false; return; }
   const originHalaqah = student.halaqah;
   const originGuru = halaqahList().find(h => h.nama === originHalaqah)?.guru || "-";
-  const targetHalaqah = byId("mutasi-tujuan-halaqah").value; 
-  const targetGuru = byId("mutasi-tujuan-guru").value; 
-  const updRes = await window.dataSdk.updateSantri({ id: student.id, nama: student.nama, kelas: student.kelas, halaqah: targetHalaqah, foto: student.foto, status: 'Aktif', user: window.currentUser.username });
+  const targetHalaqah = byId("mutasi-tujuan-halaqah").value;
+  const targetGuru = byId("mutasi-tujuan-guru").value;
+  const targetMatches = halaqahList().filter(h => normalizeStudentKey(h.nama) === normalizeStudentKey(targetHalaqah));
+  if (targetMatches.length !== 1) {
+    error.textContent = "Halaqah tujuan tidak unik atau tidak ditemukan. Periksa master Halaqah terlebih dahulu.";
+    error.classList.remove("hidden"); btn.disabled = false; return;
+  }
+  const targetHallId = targetMatches[0].id;
+  const updRes = await window.dataSdk.updateSantri({ id: student.id, nama: student.nama, kelas: student.kelas, halaqah: targetHalaqah, halaqah_id: targetHallId, foto: student.foto, status: 'Aktif', user: window.currentUser.username });
   const isFotoChecked = byId("mutasi-sudah-foto") ? byId("mutasi-sudah-foto").checked : false;
   await window.dataSdk.create({ santri_id: student.id, nama_santri: student.nama, kelas: student.kelas, halaqah: originHalaqah, evaluasi: originGuru, juz: targetHalaqah, surah: targetGuru, tanggal: getIsoForDate(byId("mutasi-tanggal").value), ayat: "", jumlah_baris: 0, status: isFotoChecked ? "Sudah Foto" : "Belum Foto", tipe: "mutasi_tahfidz", kehadiran: "", user: window.currentUser.username }); btn.disabled = false;
   if (updRes.isOk) { const kandidatRec = (window.records || []).find(r => r.tipe === "kandidat_tes" && r.nama_santri === student.nama); if (kandidatRec) await window.dataSdk.delete(kandidatRec); byId("mutasi-modal").classList.add("hidden"); e.target.reset(); if(byId("mutasi-search")) byId("mutasi-search").value = ""; showToast("Mutasi berhasil & kandidat dibersihkan"); renderAll(); } else { error.textContent = "Gagal memproses."; error.classList.remove("hidden"); }
@@ -2514,9 +2520,13 @@ if (byId("profile-form")) byId("profile-form").addEventListener("submit", async 
   try {
     if (isStudent) {
       const ex = modalState.data;
-      const matches = (window.masterHalaqah || []).filter(h => h.nama === halaqah);
-      const halaqahId = ex?.halaqah_id || (matches.length === 1 ? matches[0].id : "");
-      if (matches.length > 1 && !halaqahId) throw new Error("Nama Halaqah tidak unik. Admin perlu memilih Halaqah yang tepat sebelum menyimpan santri.");
+      const matches = (window.masterHalaqah || []).filter(h => normalizeStudentKey(h.nama) === normalizeStudentKey(halaqah));
+      const sameExistingHall = ex && normalizeStudentKey(ex.halaqah) === normalizeStudentKey(halaqah);
+      const halaqahId = sameExistingHall && ex.halaqah_id ? ex.halaqah_id : (matches.length === 1 ? matches[0].id : "");
+      if (!halaqahId) {
+        if (matches.length > 1) throw new Error("Nama Halaqah tidak unik. Admin perlu menyelesaikan duplikasi nama pada master Halaqah.");
+        throw new Error("Pilih Halaqah yang sudah terdaftar di master Halaqah.");
+      }
       if (ex?.id) result = await window.dataSdk.updateSantri({ id: ex.id, nama: name, kelas, halaqah, halaqah_id: halaqahId, foto, status: 'Aktif', user: window.currentUser.username });
       else result = await window.dataSdk.createSantri({ nama: name, kelas, halaqah, halaqah_id: halaqahId, foto, status: 'Aktif', user: window.currentUser.username });
     } else {
