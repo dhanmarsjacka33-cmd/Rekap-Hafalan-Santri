@@ -2501,6 +2501,7 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
   byId("rpt-alfa").textContent = alfa; 
   
   const studentProgram = typeof window.getHalaqahProgram === "function" ? window.getHalaqahProgram(student) : "";
+  const isTahsinReport = studentProgram === "Tahsin";
   const reportMeta = `${getHalaqahName(student)} · Kelas ${student?.kelas || ""} · ${studentProgram || "Program belum ditentukan"}`;
   byId("report-student-name").textContent = nama; 
   byId("report-student-meta").textContent = reportMeta; 
@@ -2509,8 +2510,47 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
   if (byId("report-student-name-p2")) byId("report-student-name-p2").textContent = nama;
   if (byId("report-student-meta-p2")) byId("report-student-meta-p2").textContent = reportMeta;
   byId("rpt-print-date").textContent = new Date().toLocaleDateString("id-ID", {day: 'numeric', month: 'long', year: 'numeric'});
+  
+  // Susunan rapor mengikuti program. Tahsin/Iqra tidak memakai target baris Sabaq/Sabqi.
+  const reportAncestor = (node, levels) => {
+    let current = node;
+    for (let i = 0; i < levels && current; i++) current = current.parentElement;
+    return current;
+  };
+  const progressCard = reportAncestor(byId("rpt-progress-text"), 3);
+  const progressRow = progressCard && progressCard.parentElement;
+  if (progressCard) progressCard.style.display = isTahsinReport ? "none" : "";
+  if (progressRow) progressRow.style.gridTemplateColumns = isTahsinReport ? "1fr" : "1fr 1fr";
+  const summaryCard = reportAncestor(byId("rpt-total-baris"), 3);
+  const qualityCard = reportAncestor(byId("rpt-hafalan-kuat"), 3);
+  if (summaryCard && summaryCard.querySelector("h3")) {
+    summaryCard.querySelector("h3").textContent = isTahsinReport ? "Ringkasan Tahsin / Iqra" : "Capaian Hafalan Baru";
+  }
+  if (qualityCard && qualityCard.querySelector("h3")) {
+    qualityCard.querySelector("h3").textContent = isTahsinReport ? "Evaluasi Tahsin / Iqra" : "Peta Kualitas Hafalan";
+    const qualityLabels = qualityCard.querySelectorAll("p");
+    if (qualityLabels[1]) qualityLabels[1].textContent = isTahsinReport ? "Sudah Lancar" : "Hafalan Kuat";
+  }
+  const boundLabels = byId("rpt-batas-awal").parentElement.querySelectorAll("p");
+  if (boundLabels[0]) boundLabels[0].textContent = isTahsinReport ? "Posisi Awal Iqra" : "Batas Awal";
+  if (boundLabels[2]) boundLabels[2].textContent = isTahsinReport ? "Posisi Terakhir Iqra" : "Batas Akhir";
+  const totalCaption = byId("rpt-total-baris").parentElement.querySelector("p:last-child");
+  if (totalCaption) totalCaption.textContent = isTahsinReport ? "Catatan Iqra" : "Baris";
+  const historyTable = byId("rpt-history-body").closest("table");
+  if (historyTable) {
+    const headings = historyTable.querySelectorAll("thead th");
+    if (headings[1]) headings[1].textContent = isTahsinReport ? "Program" : "Kategori";
+    if (headings[3]) headings[3].textContent = isTahsinReport ? "Jilid" : "Juz";
+    if (headings[5]) headings[5].textContent = isTahsinReport ? "Jumlah" : "Baris";
+    const historyWrapper = historyTable.parentElement && historyTable.parentElement.parentElement;
+    const historyTitle = historyWrapper && historyWrapper.querySelector("h3");
+    if (historyTitle) historyTitle.textContent = isTahsinReport ? "Jurnal Pembelajaran Iqra (10 Terakhir)" : "Jurnal Setoran Hafalan (10 Terakhir)";
+  }
 
-  const allSetor = all.filter(r => r.tipe === "setoran_kehadiran").sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)); 
+  const allSetor = all.filter(r => r.tipe === "setoran_kehadiran" &&
+    (!["Tahfidz", "Tahsin"].includes(studentProgram) ||
+      (isTahsinReport ? String(r.juz || "").startsWith("Iqra") : !String(r.juz || "").startsWith("Iqra"))))
+    .sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)); 
 
   // Batas hafalan adalah riwayat menyeluruh sejak input pertama di aplikasi,
   // tidak ikut terpotong oleh filter tanggal rapor.
@@ -2518,7 +2558,9 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
     .filter(r =>
       recordBelongsToStudent(r, student) &&
       ["setoran_kehadiran", "setoran"].includes(String(r.tipe || "").trim().toLowerCase()) &&
-      !!dateKey(r.tanggal)
+      !!dateKey(r.tanggal) &&
+      (!["Tahfidz", "Tahsin"].includes(studentProgram) ||
+        (isTahsinReport ? String(r.juz || "").startsWith("Iqra") : !String(r.juz || "").startsWith("Iqra")))
     )
     .sort((a, b) =>
       dateKey(a.tanggal).localeCompare(dateKey(b.tanggal)) ||
@@ -2532,17 +2574,17 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
   byId("rpt-batas-awal").textContent = formatLoc(firstZ); 
   byId("rpt-batas-akhir").textContent = formatLoc(lastZ);
   
-  const totalZ = ziyadahAsc.reduce((s, r) => s + (Number(r.jumlah_baris) || 0), 0); 
-  const targetZ = targetZiyadah * 300; 
-  let pctZ = Math.round((totalZ / targetZ) * 100); if (pctZ > 100) pctZ = 100; 
+  const totalZ = isTahsinReport ? allSetor.length : ziyadahAsc.reduce((s, r) => s + (Number(r.jumlah_baris) || 0), 0);
+  const targetZ = isTahsinReport ? 0 : targetZiyadah * 300;
+  let pctZ = targetZ ? Math.round((totalZ / targetZ) * 100) : 0; if (pctZ > 100) pctZ = 100; 
   byId("rpt-progress-text").textContent = `${pctZ}%`; 
   byId("rpt-progress-bar").style.width = `${pctZ}%`; 
   byId("rpt-progress-baris").textContent = totalZ; 
   byId("rpt-target-baris").textContent = targetZ; 
   byId("rpt-total-baris").textContent = totalZ;
   
-  const totalM = murojaah.reduce((s, r) => s + (Number(r.jumlah_baris) || 0), 0); 
-  const targetM = targetMurojaah * 300; 
+  const totalM = isTahsinReport ? 0 : murojaah.reduce((s, r) => s + (Number(r.jumlah_baris) || 0), 0);
+  const targetM = isTahsinReport ? 0 : targetMurojaah * 300; 
   let pctM = Math.round((totalM / targetM) * 100); if (pctM > 100) pctM = 100; 
   byId("rpt-murojaah-progress-text").textContent = `${pctM}%`; 
   byId("rpt-murojaah-bar").style.width = `${pctM}%`; 
@@ -2601,7 +2643,7 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
   body.innerHTML = ""; 
   allSetor.slice(0, 10).forEach(r => { 
     const tr = document.createElement("tr"); 
-    const cat = parseCat(r.evaluasi); 
+    const cat = isTahsinReport ? "Iqra" : parseCat(r.evaluasi); 
     tr.innerHTML = `
       <td style="padding:6px 8px;font-size:10px;text-align:center;border-bottom:1px solid #f5f5f4;">${new Date(r.tanggal).toLocaleDateString("id-ID", {day: "2-digit", month: "short"})}</td>
       <td style="padding:6px 8px;font-size:9px;text-transform:uppercase;text-align:center;border-bottom:1px solid #f5f5f4;font-weight:700;color:${cat === "Sabaq" ? "#047857" : cat === "Sabqi" ? "#b45309" : "#4f46e5"};">${cat}</td>
