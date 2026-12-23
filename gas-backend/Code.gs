@@ -591,6 +591,46 @@ function getData() {
   } catch (e) { Logger.log('getData: ' + e); return []; }
 }
 
+function getMasterSantriById_(studentId) {
+  const id = String(studentId || '').trim();
+  if (!id) return null;
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_SANTRI);
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0] || [];
+  const idIdx = headerIndex_(headers, 'ID');
+  const nameIdx = headerIndex_(headers, 'Nama');
+  const classIdx = headerIndex_(headers, 'Kelas');
+  const hallIdx = headerIndex_(headers, 'Halaqah');
+  const hallIdIdx = headerIndex_(headers, 'Halaqah ID');
+  const matches = values.slice(1).filter(row =>
+    idIdx >= 0 && String(row[idIdx] || '').trim() === id
+  );
+  if (matches.length !== 1) return null;
+  const row = matches[0];
+  return {
+    id: id,
+    nama: String(nameIdx >= 0 ? row[nameIdx] || '' : ''),
+    kelas: String(classIdx >= 0 ? row[classIdx] || '' : ''),
+    halaqah: String(hallIdx >= 0 ? row[hallIdx] || '' : ''),
+    halaqah_id: String(hallIdIdx >= 0 ? row[hallIdIdx] || '' : '')
+  };
+}
+
+function resolveHalaqahForSantri_(studentId, payload) {
+  const student = getMasterSantriById_(studentId);
+  if (student) {
+    let linked = student.halaqah_id
+      ? resolveHalaqahByIdOrName_({ halaqah_id: student.halaqah_id })
+      : null;
+    if (!linked && student.halaqah) {
+      linked = resolveHalaqahByIdOrName_({ halaqah: student.halaqah });
+    }
+    if (linked) return linked;
+  }
+  return resolveHalaqahByIdOrName_(payload || {});
+}
+
 function createRecord(data) {
   const lock = LockService.getScriptLock();
   try {
@@ -619,7 +659,8 @@ function createRecord(data) {
     } else {
       resolvedStudentId = resolveMasterSantriIdByName_(data.nama_santri);
     }
-    const hall = resolveHalaqahByIdOrName_({ halaqah_id: data.halaqah_id, halaqah: data.halaqah });
+    const hall = resolveHalaqahForSantri_(resolvedStudentId, { halaqah_id: data.halaqah_id, halaqah: data.halaqah });
+    if (hall) row[3] = hall.nama || data.halaqah || '';
     if (idIdx >= 0) row[idIdx] = resolvedStudentId;
     if (hallIdIdx >= 0) row[hallIdIdx] = hall ? hall.id : '';
     if (programIdx >= 0) row[programIdx] = hall ? hall.jenis_program : '';
@@ -695,15 +736,30 @@ function buildAttendanceMasterIndex_() {
     return { isOk: false, message: 'Master Santri belum tersedia.' };
   }
 
-  const values = sheet.getDataRange().getValues().slice(1);
+  const allValues = sheet.getDataRange().getValues();
+  const headers = allValues[0] || [];
+  const hallIdIdx = headerIndex_(headers, 'Halaqah ID');
+  const hallSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_HALAQAH);
+  const hallValues = hallSheet && hallSheet.getLastRow() > 1 ? hallSheet.getDataRange().getValues() : [];
+  const hallHeaders = hallValues[0] || [];
+  const hallIdMasterIdx = headerIndex_(hallHeaders, 'ID');
+  const hallProgramIdx = headerIndex_(hallHeaders, 'Jenis Program');
+  const hallProgramById = new Map();
+  hallValues.slice(1).forEach(row => {
+    if (hallIdMasterIdx >= 0) hallProgramById.set(String(row[hallIdMasterIdx] || '').trim(), String(hallProgramIdx >= 0 ? row[hallProgramIdx] || '' : ''));
+  });
+  const values = allValues.slice(1);
   const byId = new Map();
   const byName = new Map();
   values.forEach(row => {
+    const hallId = hallIdIdx >= 0 ? String(row[hallIdIdx] || '').trim() : '';
     const student = {
       id: String(row[0] || '').trim(),
       nama: String(row[1] || '').trim(),
       kelas: String(row[2] || '').trim(),
       halaqah: String(row[3] || '').trim(),
+      halaqah_id: hallId,
+      jenis_program: hallProgramById.get(hallId) || '',
       status: String(row[5] || 'Aktif').trim()
     };
     const idKey = student.id;
@@ -784,6 +840,8 @@ function authorizeAttendanceBatch_(attendances, profile) {
       nama_santri: student.nama,
       kelas: student.kelas,
       halaqah: student.halaqah,
+      halaqah_id: student.halaqah_id || '',
+      jenis_program: student.jenis_program || '',
       tanggal: input.tanggal || dateKey,
       kehadiran: status
     }));
@@ -803,6 +861,8 @@ function processBulkAttendance(attendances, masterIndex) {
     if (!index.isOk) return err(index.message || 'Gagal membaca Master Santri.');
 
     const rowIndex = new Map();
+    const hallIdIdx = headerIndex_(rows[0] || [], 'Halaqah ID');
+    const programIdx = headerIndex_(rows[0] || [], 'Jenis Program');
     const activeUniqueNames = index.uniqueActiveByName;
     const makeKey = (id, name) => id
       ? 'id:' + String(id).trim()
@@ -873,6 +933,8 @@ function processBulkAttendance(attendances, masterIndex) {
         newRow[11] = 'kehadiran';
         newRow[12] = att.kehadiran;
         if (idCol) newRow[idCol - 1] = studentId;
+        if (hallIdIdx >= 0) newRow[hallIdIdx] = att.halaqah_id || '';
+        if (programIdx >= 0) newRow[programIdx] = att.jenis_program || '';
         const virtualIndex = rows.length + pendingRows.length;
         pendingRows.push(newRow);
         state.attendanceIndex = virtualIndex;
