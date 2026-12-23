@@ -833,16 +833,27 @@ function populateHistoryNames() {
 function populateLaporanSiswa() {
   const sel = byId("laporan-siswa");
   if (!sel) return;
-  const cur = sel.value;
+  const currentStudentId = String(sel.value || "");
   const h = byId("laporan-halaqah").value;
   const k = byId("laporan-kelas").value;
   const students = studentList()
     .filter(s => !h || normalizeStudentKey(getHalaqahName(s)) === normalizeStudentKey(h))
     .filter(s => !k || s.kelas === k)
-    .sort((a, b) => a.nama.localeCompare(b.nama, "id"));
+    .filter(s => String(s.id || "").trim())
+    .sort((a, b) =>
+      a.nama.localeCompare(b.nama, "id") ||
+      getHalaqahName(a).localeCompare(getHalaqahName(b), "id") ||
+      String(a.kelas || "").localeCompare(String(b.kelas || ""), "id")
+    );
   clearSelect(sel, "-- Pilih Siswa --");
-  students.forEach(s => option(sel, s.nama, s.nama));
-  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  students.forEach(student => {
+    const hall = getHalaqahName(student);
+    const label = student.nama + " · " + hall + " · Kelas " + student.kelas;
+    option(sel, String(student.id), label);
+  });
+  if ([...sel.options].some(optionEl => optionEl.value === currentStudentId)) {
+    sel.value = currentStudentId;
+  }
 }
 function resetStudentFilters_() {
   if (byId('f-search')) byId('f-search').value = '';
@@ -2613,17 +2624,18 @@ if (byId("export-csv-btn")) byId("export-csv-btn").addEventListener("click", () 
 
 if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("click", () => {
   try {
-  const nama = byId("laporan-siswa").value; 
-  if (!nama) { byId("report-poster-wrapper").classList.add("hidden"); byId("print-rapor-btn").classList.add("hidden"); return; } 
+  const studentId = String(byId("laporan-siswa").value || "").trim();
+  if (!studentId) { byId("report-poster-wrapper").classList.add("hidden"); byId("print-rapor-btn").classList.add("hidden"); return; } 
   
   const targetZiyadah = Number(byId("laporan-target").value) || 1; 
   const targetMurojaah = Number(byId("laporan-hafalan-saat-ini").value) || 1; 
   const start = byId("laporan-start").value, end = byId("laporan-end").value; 
-  const student = studentList().find(s => s.nama === nama); 
+  const student = studentList().find(s => String(s.id || "").trim() === studentId);
   if (!student) {
-    alert("❌ Santri '" + nama + "' tidak ditemukan di master.");
+    alert("❌ ID santri tidak ditemukan pada Master Santri. Muat ulang data lalu pilih kembali santri.");
     return;
   }
+  const nama = student.nama;
   if (window.currentUser && window.currentUser.role === "Guru" &&
       !halaqahList().some(hall => normalizeStudentKey(hall.nama) === normalizeStudentKey(student.halaqah))) {
     alert("Santri berada di luar Halaqah yang diizinkan untuk akun ini.");
@@ -2888,17 +2900,6 @@ if (byId("print-rapor-massal-btn")) {
       return;
     }
 
-    const nameCounts = new Map();
-    students.forEach(student => {
-      const key = normalizeStudentKey(student.nama);
-      nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
-    });
-    const duplicateNames = [...nameCounts.entries()].filter(([, count]) => count > 1);
-    if (duplicateNames.length) {
-      alert("Cetak massal dihentikan karena ada nama santri ganda pada daftar terpilih. Periksa Master Santri agar rapor tidak tertukar.");
-      return;
-    }
-
     const start = byId("laporan-start") ? byId("laporan-start").value : "";
     const end = byId("laporan-end") ? byId("laporan-end").value : "";
     const withinPeriod = record => {
@@ -2916,7 +2917,7 @@ if (byId("print-rapor-massal-btn")) {
       const names = noExamMatch.slice(0, 10).map(student => student.nama).join(", ");
       const more = noExamMatch.length > 10 ? " dan " + (noExamMatch.length - 10) + " santri lainnya" : "";
       const warning = noExamMatch.length + " dari " + students.length +
-        " santri tidak memiliki catatan ujian yang cocok dengan nama saat ini pada rentang tanggal tersebut. Nilai UTS/UAS mereka mungkin kosong karena riwayat lama masih memakai nama sebelumnya.\n\n" +
+        " santri tidak memiliki catatan ujian yang cocok berdasarkan ID santri pada rentang tanggal tersebut. Catatan lama tanpa ID atau yang belum berhasil dipetakan mungkin belum terhubung.\n\n"
         names + more + "\n\nTetap lanjutkan cetak rapor massal?";
       if (!confirm(warning)) return;
     }
@@ -2939,11 +2940,12 @@ if (byId("print-rapor-massal-btn")) {
       // Untuk batch, alert internal ditahan; hasil setiap santri langsung disalin.
       window.alert = () => {};
       students.forEach(student => {
-        if (studentSelect && ![...studentSelect.options].some(option => option.value === student.nama)) {
-          option(studentSelect, student.nama, student.nama);
+        if (studentSelect && ![...studentSelect.options].some(optionEl => optionEl.value === String(student.id))) {
+          const label = student.nama + " · " + getHalaqahName(student) + " · Kelas " + student.kelas;
+          option(studentSelect, String(student.id), label);
         }
         if (studentSelect) {
-          studentSelect.value = student.nama;
+          studentSelect.value = String(student.id);
           studentSelect.dispatchEvent(new Event("change"));
         }
 
@@ -2983,7 +2985,10 @@ if (byId("print-rapor-massal-btn")) {
       previousAlert.call(window, "Gagal menyiapkan rapor massal: " + (error.message || error));
     } finally {
       window.alert = previousAlert;
-      if (studentSelect) studentSelect.value = previousStudent;
+      if (studentSelect) {
+        studentSelect.value = previousStudent;
+        populateLaporanSiswa();
+      }
       button.disabled = false;
       button.innerHTML = '<i data-lucide="printer" style="width:16px;height:16px"></i> Cetak Rapor Massal';
       if (window.lucide) lucide.createIcons();
