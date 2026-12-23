@@ -201,6 +201,75 @@ function backupSheetBeforeSchemaChange_(sheet, label, requiredHeaders) {
   return backupName;
 }
 
+function backfillUniqueSantriHalaqahIds_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const studentSheet = ss.getSheetByName(SH_MASTER_SANTRI);
+  const hallSheet = ss.getSheetByName(SH_MASTER_HALAQAH);
+  if (!studentSheet || !hallSheet || studentSheet.getLastRow() < 2 || hallSheet.getLastRow() < 2) {
+    return { mapped: 0, ambiguous: 0, unmatched: 0 };
+  }
+
+  const studentRows = studentSheet.getDataRange().getValues();
+  const hallRows = hallSheet.getDataRange().getValues();
+  const sHeaders = studentRows[0] || [];
+  const hHeaders = hallRows[0] || [];
+  const sHallIdIdx = headerIndex_(sHeaders, 'Halaqah ID');
+  const sHallNameIdx = headerIndex_(sHeaders, 'Halaqah');
+  const hIdIdx = headerIndex_(hHeaders, 'ID');
+  const hNameIdx = headerIndex_(hHeaders, 'Nama');
+  if ([sHallIdIdx, sHallNameIdx, hIdIdx, hNameIdx].some(index => index < 0)) {
+    return { mapped: 0, ambiguous: 0, unmatched: 0 };
+  }
+
+  const byName = new Map();
+  hallRows.slice(1).forEach(row => {
+    const name = String(row[hNameIdx] || '').trim().toLocaleLowerCase('id');
+    const id = String(row[hIdIdx] || '').trim();
+    if (!name || !id) return;
+    if (!byName.has(name)) byName.set(name, []);
+    byName.get(name).push(id);
+  });
+
+  const ids = [];
+  let mapped = 0;
+  let ambiguous = 0;
+  let unmatched = 0;
+  studentRows.slice(1).forEach(row => {
+    const existingId = String(row[sHallIdIdx] || '').trim();
+    if (existingId) {
+      ids.push([existingId]);
+      return;
+    }
+    const name = String(row[sHallNameIdx] || '').trim().toLocaleLowerCase('id');
+    const matches = byName.get(name) || [];
+    if (matches.length === 1) {
+      ids.push([matches[0]]);
+      mapped++;
+    } else {
+      ids.push(['']);
+      if (matches.length > 1) ambiguous++;
+      else unmatched++;
+    }
+  });
+
+  if (mapped) {
+    studentSheet.getRange(2, sHallIdIdx + 1, ids.length, 1).setValues(ids);
+    let report = ss.getSheetByName('Laporan_Migrasi_Akademik');
+    if (!report) {
+      report = ss.insertSheet('Laporan_Migrasi_Akademik');
+      report.appendRow(['Waktu', 'Sheet Asal', 'Sheet Cadangan', 'Kolom Ditambahkan', 'Status']);
+      report.setFrozenRows(1);
+    }
+    report.appendRow([
+      new Date(), 'Master_Santri', '-',
+      'Halaqah ID',
+      'Backfill aman: ' + mapped + ' ID terhubung berdasarkan nama Halaqah unik; ' +
+        ambiguous + ' ambigu dan ' + unmatched + ' tidak cocok dibiarkan kosong.'
+    ]);
+  }
+  return { mapped: mapped, ambiguous: ambiguous, unmatched: unmatched };
+}
+
 function ensureAllSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let db = ss.getSheetByName(SHEET_NAME);
@@ -220,6 +289,9 @@ function ensureAllSheets() {
   ensureHeaders_(db, ACTIVITY_EXTRA_HEADERS);
   ensureHeaders_(ms, ['Halaqah ID']);
   ensureHeaders_(mh, ['Jenis Program']);
+
+  // Isi hanya relasi Halaqah yang dapat dibuktikan unik; nama duplikat dibiarkan kosong.
+  backfillUniqueSantriHalaqahIds_();
 }
 
 function getDbSheet() {
