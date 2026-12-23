@@ -759,7 +759,7 @@ function createRecord(data) {
         const scores = [
           Number(data.juz),
           Number(data.jumlah_baris),
-          Number((String(data.evaluasi || '').match(/Fashahah:\\s*([0-9]+(?:[.,][0-9]+)?)/i) || [])[1])
+          Number((String(data.evaluasi || '').match(/Fashahah:\s*([0-9]+(?:[.,][0-9]+)?)/i) || [])[1])
         ];
         if (scores.some(value => !Number.isFinite(value) || value < 10 || value > 100)) {
           return err('Nilai Kelancaran, Tajwid, dan Fashahah harus berada pada rentang 10 sampai 100.');
