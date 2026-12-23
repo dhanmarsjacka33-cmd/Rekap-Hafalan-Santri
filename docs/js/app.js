@@ -2421,12 +2421,14 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
   byId("rpt-izin").textContent = izin; 
   byId("rpt-alfa").textContent = alfa; 
   
+  const studentProgram = typeof window.getHalaqahProgram === "function" ? window.getHalaqahProgram(student) : "";
+  const reportMeta = `${getHalaqahName(student)} · Kelas ${student?.kelas || ""} · ${studentProgram || "Program belum ditentukan"}`;
   byId("report-student-name").textContent = nama; 
-  byId("report-student-meta").textContent = `${getHalaqahName(student)} · Kelas ${student?.kelas || ""}`; 
+  byId("report-student-meta").textContent = reportMeta; 
   byId("report-period-text").textContent = `${start || "Awal"} — ${end || "Sekarang"}`;
   
   if (byId("report-student-name-p2")) byId("report-student-name-p2").textContent = nama;
-  if (byId("report-student-meta-p2")) byId("report-student-meta-p2").textContent = `${getHalaqahName(student)} · Kelas ${student?.kelas || ""}`;
+  if (byId("report-student-meta-p2")) byId("report-student-meta-p2").textContent = reportMeta;
   byId("rpt-print-date").textContent = new Date().toLocaleDateString("id-ID", {day: 'numeric', month: 'long', year: 'numeric'});
 
   const allSetor = all.filter(r => r.tipe === "setoran_kehadiran").sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)); 
@@ -2497,13 +2499,13 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
     byId("rpt-exam-section").classList.remove("hidden"); 
     allUjian.forEach(u => { 
       const node = byId("rpt-exam-card-template").content.cloneNode(true); 
-      node.querySelector(".exam-title").textContent = u.surah; 
-      node.querySelector(".exam-date").textContent = new Date(u.tanggal).toLocaleDateString("id-ID", {day: '2-digit', month: 'short', year: 'numeric'}); 
-      node.querySelector(".exam-score").textContent = u.ayat; 
+      node.querySelector(".exam-title").textContent = `${u.surah || "Ujian"} · ${u.status_penilaian || "Status lama"}`; 
+      const examDateLabel = new Date(u.tanggal).toLocaleDateString("id-ID", {day: '2-digit', month: 'short', year: 'numeric'}); node.querySelector(".exam-date").textContent = [examDateLabel, u.tahun_ajaran, u.semester].filter(Boolean).join(" · "); 
+      node.querySelector(".exam-score").textContent = u.ayat === "" || u.ayat == null ? "—" : u.ayat; 
       const pred = node.querySelector(".exam-predicate"); 
-      pred.textContent = u.status; 
+      pred.textContent = u.status_penilaian && u.status_penilaian !== "Sudah Dinilai" ? u.status_penilaian : (u.status || "—"); 
       if (u.status === "Roosib" || u.status === "Maqbuul") { pred.className = "exam-predicate"; pred.style.cssText = "margin:0;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;background:#fef2f2;color:#b91c1c;text-transform:uppercase;"; }
-      else if (u.status.includes("Jayyid")) { pred.className = "exam-predicate"; pred.style.cssText = "margin:0;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;background:#ecfdf5;color:#047857;text-transform:uppercase;"; }
+      else if (String(u.status || "").includes("Jayyid")) { pred.className = "exam-predicate"; pred.style.cssText = "margin:0;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;background:#ecfdf5;color:#047857;text-transform:uppercase;"; }
       else { pred.className = "exam-predicate"; pred.style.cssText = "margin:0;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;background:#eef2ff;color:#4338ca;text-transform:uppercase;"; }
       
       node.querySelector(".exam-kel").textContent = u.juz; 
