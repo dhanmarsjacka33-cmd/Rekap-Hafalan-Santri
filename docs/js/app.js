@@ -1542,8 +1542,149 @@ function renderMonitorInputHalaqah() {
 }
 
 function renderRekapBulanan() {
-  const list = byId("rekap-grid-list"); list.innerHTML = ""; const bln = byId("rekap-bulan-input").value; const h = byId("rekap-halaqah").value, k = byId("rekap-kelas").value; const programFilter = byId("f-program") ? byId("f-program").value : ""; if (!bln) { byId("rekap-grid-empty").textContent = "Pilih bulan."; byId("rekap-grid-empty").classList.remove("hidden"); return; } const students = studentList().filter(s => matchesProgramSelection_(getStudentProgram_(s), programFilter) && (!h || getHalaqahName(s) === h) && (!k || s.kelas === k)).sort((a, b) => a.nama.localeCompare(b.nama, "id")); if (students.length === 0) { byId("rekap-grid-empty").textContent = "Tidak ada santri."; byId("rekap-grid-empty").classList.remove("hidden"); return; } const acts = activityRecords().filter(r => r.tanggal && r.tanggal.startsWith(bln)); byId("rekap-grid-empty").classList.add("hidden");
-  students.forEach((s, i) => { const sActs = acts.filter(r => r.nama_santri === s.nama); const daysMap = new Map(); sActs.forEach(r => { const d = dateKey(r.tanggal); if (!daysMap.has(d)) daysMap.set(d, {status: "Alfa", sabaq: 0, sabqi: 0, manzil: 0}); const entry = daysMap.get(d); if (r.tipe === "setoran_kehadiran") { entry.status = "Hadir"; const cat = parseCat(r.evaluasi); if (cat === "Sabaq") entry.sabaq += (Number(r.jumlah_baris) || 0); else if(cat === "Sabqi") entry.sabqi += (Number(r.jumlah_baris) || 0); else entry.manzil += (Number(r.jumlah_baris) || 0); } else if (r.tipe === "kehadiran" && entry.status !== "Hadir") entry.status = r.kehadiran; }); let hadir = 0, sakit = 0, izin = 0, alfa = 0, bSabaq = 0, bSabqi = 0, bManzil = 0; daysMap.forEach(e => { if (e.status === "Hadir") hadir++; else if (e.status === "Sakit") sakit++; else if (e.status === "Izin") izin++; else if (e.status === "Alfa") alfa++; bSabaq += e.sabaq; bSabqi += e.sabqi; bManzil += e.manzil; }); const tr = document.createElement("tr"); tr.className = "border-b border-[#e4dccb] hover:bg-[#fcfaf5]"; tr.innerHTML = ` <td class="text-center px-3 py-2 border-r border-[#e4dccb] text-stone-500">${i+1}</td> <td class="px-4 py-2 border-r border-[#e4dccb] font-semibold">${esc(s.nama)}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-emerald-700">${hadir || "-"}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-amber-600">${izin || "-"}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-rose-600">${sakit || "-"}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-pink-700">${alfa || "-"}</td> <td class="text-center px-4 py-2 border-r border-[#e4dccb] font-bold text-[#1f6f54]">${bSabaq}</td> <td class="text-center px-4 py-2 border-r border-[#e4dccb] font-bold text-amber-600">${bSabqi}</td> <td class="text-center px-4 py-2 font-bold text-indigo-700">${bManzil}</td>`; list.appendChild(tr); });
+  const list = byId("rekap-grid-list");
+  const empty = byId("rekap-grid-empty");
+  if (!list || !empty) return;
+
+  list.innerHTML = "";
+  const month = byId("rekap-bulan-input") ? byId("rekap-bulan-input").value : "";
+  const hallFilter = byId("rekap-halaqah") ? byId("rekap-halaqah").value : "";
+  const classFilter = byId("rekap-kelas") ? byId("rekap-kelas").value : "";
+  const programFilter = byId("f-program") ? byId("f-program").value : "";
+  if (!month) {
+    empty.textContent = "Pilih bulan.";
+    empty.classList.remove("hidden");
+    return;
+  }
+
+  const students = studentList()
+    .filter(student =>
+      matchesProgramSelection_(getStudentProgram_(student), programFilter) &&
+      (!hallFilter || getHalaqahName(student) === hallFilter) &&
+      (!classFilter || student.kelas === classFilter)
+    )
+    .sort((a, b) => a.nama.localeCompare(b.nama, "id"));
+
+  if (!students.length) {
+    empty.textContent = "Tidak ada santri pada filter ini.";
+    empty.classList.remove("hidden");
+    return;
+  }
+
+  const sabaqHeader = byId("rekap-grid-sabaq-header");
+  if (sabaqHeader) {
+    sabaqHeader.textContent = programFilter === "Tahsin"
+      ? "Catatan Iqra"
+      : programFilter === "Tahfidz"
+        ? "Sabaq (Baris)"
+        : "Sabaq / Catatan Iqra";
+  }
+  document.querySelectorAll(".rekap-program-tahfidz-only").forEach(node => {
+    node.classList.toggle("hidden", programFilter === "Tahsin");
+  });
+
+  const activities = activityRecords().filter(record =>
+    record.tanggal && dateKey(record.tanggal).startsWith(month)
+  );
+  const activeNameCounts = new Map();
+  (window.masterSantri || []).filter(student =>
+    String(student.status || "Aktif") === "Aktif"
+  ).forEach(student => {
+    const key = normalizeStudentKey(student.nama);
+    if (key) activeNameCounts.set(key, (activeNameCounts.get(key) || 0) + 1);
+  });
+
+  empty.classList.add("hidden");
+  students.forEach((student, index) => {
+    const program = getStudentProgram_(student);
+    const studentId = String(student.id || "").trim();
+    const studentNameKey = normalizeStudentKey(student.nama);
+    const studentActivities = activities.filter(record => {
+      const recordId = String(record.santri_id || "").trim();
+      if (recordId) return !!studentId && recordId === studentId;
+
+      const recordNameKey = normalizeStudentKey(record.nama_santri);
+      if (!recordNameKey || recordNameKey !== studentNameKey) return false;
+      // Legacy name-only records are matched only when the name is unique.
+      if (activeNameCounts.get(recordNameKey) !== 1) return false;
+      return !record.halaqah ||
+        normalizeStudentKey(record.halaqah) === normalizeStudentKey(student.halaqah);
+    });
+
+    const daysMap = new Map();
+    studentActivities.forEach(record => {
+      const day = dateKey(record.tanggal);
+      if (!daysMap.has(day)) daysMap.set(day, {
+        status: "Alfa", sabaq: 0, sabqi: 0, manzil: 0, iqra: 0
+      });
+      const entry = daysMap.get(day);
+
+      if (record.tipe === "setoran_kehadiran") {
+        const snapshotProgram = getRecordProgram_(record);
+        const isIqraRecord = String(record.juz || "").startsWith("Iqra");
+        const belongsToProgram = snapshotProgram
+          ? snapshotProgram === program
+          : program === "Tahsin"
+            ? isIqraRecord
+            : program === "Tahfidz"
+              ? !isIqraRecord
+              : false;
+        if (!belongsToProgram) return;
+
+        entry.status = "Hadir";
+        if (program === "Tahsin") {
+          // Iqra is counted as learning records, not as Sabaq rows.
+          entry.iqra += 1;
+        } else if (program === "Tahfidz") {
+          const category = parseCat(record.evaluasi);
+          if (category === "Sabaq") entry.sabaq += Number(record.jumlah_baris) || 0;
+          else if (category === "Sabqi") entry.sabqi += Number(record.jumlah_baris) || 0;
+          else entry.manzil += Number(record.jumlah_baris) || 0;
+        }
+      } else if (record.tipe === "kehadiran" && entry.status !== "Hadir") {
+        entry.status = record.kehadiran;
+      }
+    });
+
+    let hadir = 0, sakit = 0, izin = 0, alfa = 0;
+    let bSabaq = 0, bSabqi = 0, bManzil = 0, iqraCount = 0;
+    daysMap.forEach(entry => {
+      if (entry.status === "Hadir") hadir++;
+      else if (entry.status === "Sakit") sakit++;
+      else if (entry.status === "Izin") izin++;
+      else if (entry.status === "Alfa") alfa++;
+      bSabaq += entry.sabaq;
+      bSabqi += entry.sabqi;
+      bManzil += entry.manzil;
+      iqraCount += entry.iqra;
+    });
+
+    const firstProgramMetric = program === "Tahsin"
+      ? iqraCount
+      : program === "Tahfidz"
+        ? bSabaq
+        : "";
+    const secondProgramMetric = program === "Tahfidz" ? bSabqi : "";
+    const thirdProgramMetric = program === "Tahfidz" ? bManzil : "";
+    const tr = document.createElement("tr");
+    tr.className = "border-b border-[#e4dccb] hover:bg-[#fcfaf5]";
+    tr.innerHTML = `
+      <td class="text-center px-3 py-2 border-r border-[#e4dccb] text-stone-500">${index + 1}</td>
+      <td class="px-4 py-2 border-r border-[#e4dccb] font-semibold">${esc(student.nama)}</td>
+      <td class="text-center px-3 py-2 border-r border-[#e4dccb] text-xs font-semibold">${esc(program || "Belum ditentukan")}</td>
+      <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-emerald-700">${hadir || "—"}</td>
+      <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-amber-600">${izin || "—"}</td>
+      <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-rose-600">${sakit || "—"}</td>
+      <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-pink-700">${alfa || "—"}</td>
+      <td class="text-center px-4 py-2 border-r border-[#e4dccb] font-bold text-[#1f6f54]">${firstProgramMetric === "" ? "—" : firstProgramMetric || "—"}</td>
+      <td class="rekap-program-tahfidz-only text-center px-4 py-2 border-r border-[#e4dccb] font-bold text-amber-600">${secondProgramMetric || "—"}</td>
+      <td class="rekap-program-tahfidz-only text-center px-4 py-2 font-bold text-indigo-700">${thirdProgramMetric || "—"}</td>`;
+    if (programFilter === "Tahsin") {
+      const cells = tr.querySelectorAll(".rekap-program-tahfidz-only");
+      cells.forEach(cell => cell.classList.add("hidden"));
+    }
+    list.appendChild(tr);
+  });
 }
 function updateTipeUjianAdmin(record, tipeBaru, selectEl) {
   const tipeLama = String(record.surah || "");
