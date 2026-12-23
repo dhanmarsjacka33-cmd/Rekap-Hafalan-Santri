@@ -416,8 +416,10 @@
       '<h2 class="text-xl font-bold mt-1">Rekap UTS dan UAS</h2>' +
       '<p class="text-sm text-stone-500 mt-1">Rekap terpisah menurut program, tahun ajaran, dan semester.</p></div>' +
       '<span id="rhs-gradebook-count" class="text-xs font-semibold text-stone-500"></span></div>' +
-      '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">' +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">' +
       '<div><label class="block text-xs font-semibold mb-1" for="rhs-filter-program">Program</label><select id="rhs-filter-program" class="field-input"><option value="">Semua Program</option></select></div>' +
+      '<div><label class="block text-xs font-semibold mb-1" for="rhs-filter-halaqah">Halaqah</label><select id="rhs-filter-halaqah" class="field-input"><option value="">Semua Halaqah</option></select></div>' +
+      '<div><label class="block text-xs font-semibold mb-1" for="rhs-filter-class">Kelas</label><select id="rhs-filter-class" class="field-input"><option value="">Semua Kelas</option></select></div>' +
       '<div><label class="block text-xs font-semibold mb-1" for="rhs-filter-year">Tahun Ajaran</label><select id="rhs-filter-year" class="field-input"><option value="">Semua Tahun Ajaran</option></select></div>' +
       '<div><label class="block text-xs font-semibold mb-1" for="rhs-filter-semester">Semester</label><select id="rhs-filter-semester" class="field-input"><option value="">Semua Semester</option></select></div></div>' +
       '<div class="overflow-x-auto rounded-xl border border-stone-200"><table class="w-full min-w-[1050px] text-sm"><thead class="bg-emerald-50 text-emerald-950"><tr>' +
@@ -428,7 +430,7 @@
       '<div id="rhs-academic-migration-note" class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"></div>' +
       '<div id="rhs-legacy-exams" class="mt-5"></div>';
     parent.appendChild(section);
-    ["rhs-filter-program", "rhs-filter-year", "rhs-filter-semester"].forEach(id => {
+    ["rhs-filter-program", "rhs-filter-halaqah", "rhs-filter-class", "rhs-filter-year", "rhs-filter-semester"].forEach(id => {
       $(id).addEventListener("change", renderGradebook);
     });
   }
@@ -503,7 +505,7 @@
   }
 
   function gradeCell(record) {
-    if (!record) return '<span class="text-stone-400">—</span>';
+    if (!record) return '<div class="text-stone-400">—</div><div class="text-[10px] text-indigo-700">Belum Dinilai</div>';
     const status = String(record.status_penilaian || (record.ayat !== "" && record.ayat != null ? "Sudah Dinilai" : "Belum Dinilai"));
     const score = record.ayat === "" || record.ayat == null ? "—" : escText(record.ayat);
     const statusClass = status === "Sudah Dinilai" ? "text-emerald-700" :
@@ -516,28 +518,46 @@
     ensureGradebookUI();
     const rows = (window.records || []).filter(r => String(r.tipe || "") === "ujian_semester");
     const programSelect = $("rhs-filter-program");
+    const hallSelect = $("rhs-filter-halaqah");
+    const classSelect = $("rhs-filter-class");
     const yearSelect = $("rhs-filter-year");
     const semesterSelect = $("rhs-filter-semester");
-    if (!programSelect || !yearSelect || !semesterSelect) return;
+    if (![programSelect, hallSelect, classSelect, yearSelect, semesterSelect].every(Boolean)) return;
 
     fillFilter(programSelect, rows.map(r => r.jenis_program || programFromExamType(examTypeOf(r))), "Semua Program");
+    fillFilter(hallSelect, [
+      ...rows.map(r => r.halaqah),
+      ...(window.masterHalaqah || []).filter(h => String(h.status || "Aktif") === "Aktif").map(h => h.nama)
+    ], "Semua Halaqah");
+    fillFilter(classSelect, [
+      ...rows.map(r => r.kelas),
+      ...(window.masterSantri || []).filter(st => String(st.status || "Aktif") === "Aktif").map(st => st.kelas)
+    ], "Semua Kelas");
     fillFilter(yearSelect, rows.map(r => r.tahun_ajaran), "Semua Tahun Ajaran");
     fillFilter(semesterSelect, rows.map(r => r.semester), "Semua Semester");
 
     const programFilter = programSelect.value;
+    const hallFilter = hallSelect.value;
+    const classFilter = classSelect.value;
     const yearFilter = yearSelect.value;
     const semesterFilter = semesterSelect.value;
     const classified = rows.filter(r => EXAM_TYPES.includes(examTypeOf(r)) &&
       (!programFilter || (r.jenis_program || programFromExamType(examTypeOf(r))) === programFilter) &&
+      (!hallFilter || norm(r.halaqah) === norm(hallFilter)) &&
+      (!classFilter || norm(r.kelas) === norm(classFilter)) &&
       (!yearFilter || String(r.tahun_ajaran || "") === yearFilter) &&
       (!semesterFilter || String(r.semester || "") === semesterFilter));
 
     const groups = new Map();
+    const matchedStudentKeys = new Set();
+    const studentKeyForRecord = record => record.santri_id
+      ? "id:" + String(record.santri_id)
+      : "legacy:" + norm(record.nama_santri) + "|" + norm(record.halaqah) + "|" + norm(record.kelas);
+
     classified.forEach(record => {
       const program = record.jenis_program || programFromExamType(examTypeOf(record));
-      const studentKey = record.santri_id
-        ? "id:" + record.santri_id
-        : "legacy:" + norm(record.nama_santri) + "|" + norm(record.halaqah) + "|" + norm(record.kelas);
+      const studentKey = studentKeyForRecord(record);
+      matchedStudentKeys.add(studentKey);
       const key = [studentKey, record.halaqah_id || norm(record.halaqah), program,
         record.tahun_ajaran || "", record.semester || ""].join("::");
       if (!groups.has(key)) groups.set(key, {
@@ -551,11 +571,42 @@
       if (!existing || String(record.tanggal || "") >= String(existing.tanggal || "")) group.exams[type] = record;
     });
 
+    // Roster aktif tetap tampil walau belum memiliki catatan ujian pada periode terpilih.
+    (window.masterSantri || [])
+      .filter(student => String(student.status || "Aktif") === "Aktif")
+      .filter(student => !programFilter || window.getHalaqahProgram(student) === programFilter)
+      .filter(student => !hallFilter || norm(student.halaqah) === norm(hallFilter))
+      .filter(student => !classFilter || norm(student.kelas) === norm(classFilter))
+      .forEach(student => {
+        const studentKey = student.id
+          ? "id:" + String(student.id)
+          : "legacy:" + norm(student.nama) + "|" + norm(student.halaqah) + "|" + norm(student.kelas);
+        if (matchedStudentKeys.has(studentKey)) return;
+        const hall = findHall(student);
+        const program = window.getHalaqahProgram(student);
+        const key = [
+          studentKey,
+          student.halaqah_id || (hall && hall.id) || norm(student.halaqah),
+          program,
+          yearFilter || "",
+          semesterFilter || ""
+        ].join("::");
+        if (!groups.has(key)) groups.set(key, {
+          nama: student.nama || "Santri tanpa nama",
+          halaqah: student.halaqah || "—",
+          kelas: student.kelas || "—",
+          program: program || "Belum ditentukan",
+          tahun: yearFilter || "—",
+          semester: semesterFilter || "—",
+          exams: {}
+        });
+      });
+
     const body = $("rhs-gradebook-body");
     const empty = $("rhs-gradebook-empty");
     const groupedRows = Array.from(groups.values()).sort((a, b) =>
       String(a.nama).localeCompare(String(b.nama), "id") ||
-      String(a.halaqah).localeCompare(String(b.halaqah), "id"));
+      String(a.halaqah).localeCompare(String(b.halaqah), "id", { numeric: true }));
     if (body) body.innerHTML = groupedRows.map(group =>
       '<tr class="border-b border-stone-100 hover:bg-stone-50/70">' +
       '<td class="px-3 py-2 font-semibold">' + escText(group.nama) + '</td>' +
@@ -564,7 +615,13 @@
       '<td class="px-3 py-2 text-center text-xs font-semibold">' + escText(group.program) + '</td>' +
       '<td class="px-3 py-2 text-center text-xs">' + escText(group.tahun) + '</td>' +
       '<td class="px-3 py-2 text-center text-xs">' + escText(group.semester) + '</td>' +
-      EXAM_TYPES.map(type => '<td class="px-3 py-2 text-center">' + gradeCell(group.exams[type]) + '</td>').join("") +
+      EXAM_TYPES.map(type => {
+        const expectedProgram = type.includes("Tahsin/Iqra") ? "Tahsin" : "Tahfidz";
+        const cell = group.program === expectedProgram
+          ? gradeCell(group.exams[type])
+          : '<span class="text-stone-400">—</span>';
+        return '<td class="px-3 py-2 text-center">' + cell + '</td>';
+      }).join("") +
       '</tr>'
     ).join("");
     if (empty) empty.classList.toggle("hidden", groupedRows.length > 0);
@@ -573,6 +630,8 @@
 
     const hallsMissingProgram = (window.masterHalaqah || []).filter(h =>
       String(h.status || "Aktif") === "Aktif" && !PROGRAMS.includes(String(h.jenis_program || "")));
+    const studentsMissingHallId = (window.masterSantri || []).filter(student =>
+      String(student.status || "Aktif") === "Aktif" && !String(student.halaqah_id || "").trim());
     const oldUnknown = rows.filter(r => !EXAM_TYPES.includes(examTypeOf(r)));
     const withoutSnapshot = rows.filter(r => !r.halaqah_id || !r.jenis_program);
     const note = $("rhs-academic-migration-note");
@@ -580,11 +639,17 @@
       note.innerHTML =
         '<div class="font-bold mb-1">Pemeriksaan kelengkapan data akademik</div>' +
         '<div class="text-xs leading-relaxed">Halaqah aktif tanpa program: <b>' + hallsMissingProgram.length +
+        '</b> · Santri aktif tanpa ID Halaqah yang terhubung: <b>' + studentsMissingHallId.length +
         '</b> · Ujian lama belum terklasifikasi: <b>' + oldUnknown.length +
         '</b> · Ujian tanpa snapshot Halaqah/program: <b>' + withoutSnapshot.length + '</b>.</div>' +
         (hallsMissingProgram.length
           ? '<div class="text-xs mt-2">Halaqah yang perlu ditentukan: ' + hallsMissingProgram.map(h => escText(h.nama)).join(", ") +
             '. Buka Manajemen Halaqah untuk mengatur Tahfidz atau Tahsin.</div>' : '') +
+        (studentsMissingHallId.length
+          ? '<div class="text-xs mt-1">Santri yang perlu pemeriksaan relasi Halaqah: ' +
+            studentsMissingHallId.slice(0, 12).map(student => escText(student.nama) + ' (' + escText(student.halaqah || 'tanpa Halaqah') + ')').join(", ") +
+            (studentsMissingHallId.length > 12 ? ' dan ' + (studentsMissingHallId.length - 12) + ' lainnya' : '') +
+            '. Periksa duplikasi atau nama Halaqah yang belum terdaftar.</div>' : '') +
         (oldUnknown.length
           ? '<div class="text-xs mt-1">Ujian lama tidak otomatis dipetakan. Periksa bagian verifikasi di bawah dan pilih kategori berdasarkan arsip lembaga.</div>' : '') +
         (withoutSnapshot.length
