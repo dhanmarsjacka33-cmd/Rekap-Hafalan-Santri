@@ -221,9 +221,9 @@
     metadata.className = "grid grid-cols-1 sm:grid-cols-3 gap-3";
     metadata.innerHTML =
       '<div><label class="block text-sm font-semibold mb-1" for="u-tahun-ajaran">Tahun Ajaran</label>' +
-      '<input id="u-tahun-ajaran" type="text" class="field-input" placeholder="Contoh: 2026/2027" maxlength="20"></div>' +
+      '<input id="u-tahun-ajaran" type="text" class="field-input" placeholder="Contoh: 2026/2027" maxlength="20" required></div>' +
       '<div><label class="block text-sm font-semibold mb-1" for="u-semester">Semester</label>' +
-      '<select id="u-semester" class="field-input"><option value="">Belum ditentukan</option><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></div>' +
+      '<select id="u-semester" class="field-input" required><option value="">Pilih semester</option><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></div>' +
       '<div><label class="block text-sm font-semibold mb-1" for="u-status-penilaian">Status Penilaian</label>' +
       '<select id="u-status-penilaian" class="field-input">' +
       GRADE_STATUSES.map(v => '<option value="' + escText(v) + '">' + escText(v) + '</option>').join("") +
@@ -329,6 +329,12 @@
         return;
       }
       const gradeStatus = $("u-status-penilaian").value;
+      const academicYear = $("u-tahun-ajaran").value.trim();
+      const semester = $("u-semester").value;
+      if (!academicYear || !semester) {
+        setError("ujian-error", "Tahun Ajaran dan Semester wajib diisi agar nilai masuk ke periode akademik yang benar.");
+        return;
+      }
       const isScored = gradeStatus === "Sudah Dinilai";
       const scores = isScored ? ["u-kelancaran", "u-tajwid", "u-fashahah"].map(id => Number($(id).value)) : [];
       if (isScored && scores.some(value => !Number.isFinite(value) || value < 10 || value > 100)) {
@@ -362,8 +368,8 @@
         evaluasi: isScored ? note + " | Fashahah: " + scores[2] : note,
         tipe: "ujian_semester",
         kehadiran: gradeStatus === "Tidak Mengikuti" ? "Tidak Mengikuti" : "Hadir",
-        tahun_ajaran: $("u-tahun-ajaran").value.trim(),
-        semester: $("u-semester").value,
+        tahun_ajaran: academicYear,
+        semester: semester,
         periode: period,
         status_penilaian: gradeStatus,
         user: window.currentUser && window.currentUser.username
