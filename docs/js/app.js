@@ -1015,7 +1015,18 @@ async function saveAttendance(student, input) {
 }
 
 window.openSetoran = function(student) {
-  selectedStudent = student; byId("selected-student").textContent = student.nama; byId("selected-meta").textContent = `${getHalaqahName(student)} · Kelas ${student.kelas}`; byId("f-tanggal-setoran").value = getActiveDate(); byId("ujian-panel").classList.add("hidden"); byId("setoran-panel").classList.remove("hidden"); const sel = byId("f-tipe-setoran"); if (sel) { sel.value = "Al-Quran"; sel.dispatchEvent(new Event("change")); } byId("setoran-panel").scrollIntoView({behavior: "smooth", block: "start"}); if (typeof window.renderPanelRiwayat === 'function') window.renderPanelRiwayat(student);
+  selectedStudent = student;
+  const hall = (window.masterHalaqah || []).find(h => String(h.id) === String(student.halaqah_id)) ||
+    (window.masterHalaqah || []).find(h => h.nama === getHalaqahName(student));
+  const program = String(student.jenis_program || hall?.jenis_program || '').trim();
+  byId("selected-student").textContent = student.nama;
+  byId("selected-meta").textContent = `${getHalaqahName(student)} · ${program || 'Program belum ditentukan'} · Kelas ${student.kelas}`;
+  byId("f-tanggal-setoran").value = getActiveDate();
+  byId("ujian-panel").classList.add("hidden"); byId("setoran-panel").classList.remove("hidden");
+  const sel = byId("f-tipe-setoran");
+  if (sel) { sel.value = program === "Tahsin" ? "Iqra" : "Al-Quran"; sel.dispatchEvent(new Event("change")); }
+  byId("setoran-panel").scrollIntoView({behavior: "smooth", block: "start"});
+  if (typeof window.renderPanelRiwayat === 'function') window.renderPanelRiwayat(student);
 };
 function openUjian(student) {
   selectedStudent = student;
