@@ -139,9 +139,13 @@
         setError("profile-error", "Nama, Halaqah, dan Kelas (untuk santri) wajib diisi.");
         return;
       }
-      const linkedHall = isStudent ? findHall(state.data && state.data.halaqah_id
-        ? { halaqah_id: state.data.halaqah_id, halaqah: hallName }
-        : hallName) : null;
+      const sameOriginalHall = !!(state.data &&
+        norm(hallName) === norm(state.data.halaqah || ""));
+      const linkedHall = isStudent
+        ? findHall(sameOriginalHall && state.data.halaqah_id
+          ? { halaqah_id: state.data.halaqah_id, halaqah: hallName }
+          : hallName)
+        : null;
       if (isStudent && !linkedHall) {
         setError("profile-error", "Pilih Halaqah yang sudah terdaftar pada Master Halaqah.");
         return;
