@@ -1461,7 +1461,7 @@ function renderMutasi() {
     list.appendChild(node); 
   }); 
 }
-function renderTeachers() { const list = byId("teacher-list"); list.innerHTML = ""; halaqahList().forEach(h => { const node = byId("teacher-item-template").content.cloneNode(true); node.querySelector(".teacher-halaqah").textContent = h.nama; node.querySelector(".teacher-name").textContent = h.guru; node.querySelector(".edit-teacher").addEventListener("click", () => openProfileModal("teacher", h)); node.querySelector(".delete-teacher").addEventListener("click", e => deleteTeacher(h, e.currentTarget)); list.appendChild(node); }); }
+function renderTeachers() { const list = byId("teacher-list"); list.innerHTML = ""; halaqahList().forEach(h => { const node = byId("teacher-item-template").content.cloneNode(true); node.querySelector(".teacher-halaqah").textContent = h.nama; node.querySelector(".teacher-name").textContent = h.guru; node.querySelector(".teacher-program").textContent = h.jenis_program && h.jenis_program !== "Belum ditentukan" ? "Program " + h.jenis_program : "Program belum ditentukan"; node.querySelector(".teacher-program").classList.toggle("text-amber-700", !h.jenis_program || h.jenis_program === "Belum ditentukan"); node.querySelector(".edit-teacher").addEventListener("click", () => openProfileModal("teacher", h)); node.querySelector(".delete-teacher").addEventListener("click", e => deleteTeacher(h, e.currentTarget)); list.appendChild(node); }); }
 function renderMonitorInputHalaqah() {
   const panel = byId("monitor-halaqah-panel");
   const body = byId("monitor-halaqah-body");
