@@ -277,8 +277,6 @@ const parseCat = ev => {
 const cleanEv = ev => ev ? ev.replace(/\[(Sabaq|Sabqi|Manzil|Ziyadah|Murojaah)\]\s*/, "") : "";
 const option = (sel, val, lbl) => { const o = document.createElement("option"); o.value = val; o.textContent = lbl; sel.appendChild(o); };
 const clearSelect = (sel, txt) => { if (!sel) return; sel.innerHTML = ""; option(sel, "", txt); };
-const EXCLUDED_TAHSIN_HALAQAH = ["Halaqah 3","Halaqah 4","Halaqah 5","Halaqah 7","Halaqah 8","Halaqah 11","Halaqah 12","Halaqah 15","Halaqah 16"];
-
 function normalizeStudentKey(value) {
   return String(value || "").normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g, "")
     .replace(/\s+/g, " ").trim().toLocaleLowerCase("id");
