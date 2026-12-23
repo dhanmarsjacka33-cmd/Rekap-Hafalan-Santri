@@ -675,7 +675,6 @@
     <form id="profile-form" class="space-y-4">
       <div><label id="lbl-profile-name" class="block text-sm font-semibold mb-1" for="profile-name">Nama Lengkap</label><input id="profile-name" type="text" required class="field-input"></div>
       <div id="modal-halaqah-wrap"><label class="block text-sm font-semibold mb-1" for="profile-halaqah">Nama Halaqah</label><input id="profile-halaqah" type="text" list="halaqah-datalist" class="field-input" placeholder="Ketik atau pilih..." required><datalist id="halaqah-datalist"></datalist></div>
-      <div id="modal-program-wrap" class="hidden"><label class="block text-sm font-semibold mb-1" for="profile-halaqah-program">Jenis Program Halaqah</label><select id="profile-halaqah-program" class="field-input"><option value="Belum ditentukan">Belum ditentukan</option><option value="Tahfidz">Tahfidz</option><option value="Tahsin">Tahsin</option></select><p class="text-xs text-stone-500 mt-1">Pilih program yang menjadi acuan input, ujian, dan laporan halaqah.</p></div>
       <div id="modal-class-wrap"><label class="block text-sm font-semibold mb-1" for="profile-class">Kelas</label><input id="profile-class" type="text" class="field-input" placeholder="Misal: 7.1"></div>
       <div id="modal-foto-wrap" class="hidden border border-stone-200 p-4 rounded-xl bg-stone-50">
         <label class="block text-sm font-semibold mb-1">Foto (Opsional)</label>
@@ -839,7 +838,7 @@
 </template>
 
 <template id="teacher-item-template">
-  <article class="canva-card rounded-xl p-4 flex items-center justify-between gap-3"><div><p class="teacher-halaqah text-[11px] text-[#1f6f54] font-bold uppercase tracking-wide"></p><p class="teacher-name font-semibold text-sm mt-0.5"></p><p class="teacher-program text-xs text-stone-500 mt-1"></p></div><div class="flex gap-2"><button type="button" class="canva-button edit-teacher rounded-lg px-2.5 py-1.5 text-[11px] font-semibold">Edit</button><button type="button" class="canva-button delete-teacher rounded-lg px-2.5 py-1.5 text-[11px] font-semibold !bg-red-700">Hapus</button></div></article>
+  <article class="canva-card rounded-xl p-4 flex items-center justify-between gap-3"><div><p class="teacher-halaqah text-[11px] text-[#1f6f54] font-bold uppercase tracking-wide"></p><p class="teacher-name font-semibold text-sm mt-0.5"></p></div><div class="flex gap-2"><button type="button" class="canva-button edit-teacher rounded-lg px-2.5 py-1.5 text-[11px] font-semibold">Edit</button><button type="button" class="canva-button delete-teacher rounded-lg px-2.5 py-1.5 text-[11px] font-semibold !bg-red-700">Hapus</button></div></article>
 </template>
 
 <template id="rpt-exam-card-template">
@@ -927,7 +926,7 @@
 
 <script src="./js/config.js?v=11"></script>
 <script src="./js/api.js?v=17"></script>
-<script src="./js/app.js?v=32"></script>
+<script src="./js/app.js?v=33"></script>
 <script src="./js/fitur-baru.js?v=14"></script>
 <script src="./js/input-cepat.js?v=21"></script>
 <script src="./js/export-rekap-kelas.js?v=14"></script>
