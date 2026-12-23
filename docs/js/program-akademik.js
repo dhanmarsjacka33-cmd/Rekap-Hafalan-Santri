@@ -87,6 +87,21 @@
     }
   }
 
+  const originalOpenSetoran = window.openSetoran;
+  if (typeof originalOpenSetoran === "function") {
+    window.openSetoran = function (student) {
+      const result = originalOpenSetoran.apply(this, arguments);
+      const program = window.getHalaqahProgram(student);
+      const typeSelect = $("f-tipe-setoran");
+      if (typeSelect) {
+        // Tahsin/Iqra membuka mode Iqra; Tahfidz membuka mode Al-Qur'an.
+        typeSelect.value = program === "Tahsin" ? "Iqra" : "Al-Quran";
+        typeSelect.dispatchEvent(new Event("change"));
+      }
+      return result;
+    };
+  }
+
   const originalOpenProfileModal = window.openProfileModal;
   if (typeof originalOpenProfileModal === "function") {
     window.openProfileModal = function (type, data) {
