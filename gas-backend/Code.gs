@@ -284,6 +284,106 @@ function backfillUniqueSantriHalaqahIds_() {
   return { mapped: mapped, ambiguous: ambiguous, unmatched: unmatched };
 }
 
+function backfillUniqueActivityHalaqahIds_() {
+  const properties = PropertiesService.getScriptProperties();
+  const propertyKey = 'RHS_ACTIVITY_HALL_ID_BACKFILL_V1';
+  if (properties.getProperty(propertyKey) === '1') {
+    return { mapped: 0, ambiguous: 0, unmatched: 0, skipped: true };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const database = ss.getSheetByName(SHEET_NAME);
+  const hallSheet = ss.getSheetByName(SH_MASTER_HALAQAH);
+  if (!database || database.getLastRow() < 2 || !hallSheet || hallSheet.getLastRow() < 2) {
+    properties.setProperty(propertyKey, '1');
+    return { mapped: 0, ambiguous: 0, unmatched: 0 };
+  }
+
+  const activityRows = database.getDataRange().getValues();
+  const hallRows = hallSheet.getDataRange().getValues();
+  const activityHeaders = activityRows[0] || [];
+  const hallHeaders = hallRows[0] || [];
+  const activityHallNameIdx = headerIndex_(activityHeaders, 'Halaqah');
+  const activityHallIdIdx = headerIndex_(activityHeaders, 'Halaqah ID');
+  const masterHallIdIdx = headerIndex_(hallHeaders, 'ID');
+  const masterHallNameIdx = headerIndex_(hallHeaders, 'Nama');
+  if ([activityHallNameIdx, activityHallIdIdx, masterHallIdIdx, masterHallNameIdx].some(index => index < 0)) {
+    return { mapped: 0, ambiguous: 0, unmatched: 0 };
+  }
+
+  const idsByName = new Map();
+  hallRows.slice(1).forEach(row => {
+    const name = normalizeIdentityMigrationValue_(row[masterHallNameIdx]);
+    const id = String(row[masterHallIdIdx] || '').trim();
+    if (!name || !id) return;
+    if (!idsByName.has(name)) idsByName.set(name, []);
+    idsByName.get(name).push(id);
+  });
+
+  const output = [];
+  let mapped = 0;
+  let ambiguous = 0;
+  let unmatched = 0;
+  activityRows.slice(1).forEach(row => {
+    const currentId = String(row[activityHallIdIdx] || '').trim();
+    if (currentId) {
+      output.push([currentId]);
+      return;
+    }
+    const name = normalizeIdentityMigrationValue_(row[activityHallNameIdx]);
+    const matches = idsByName.get(name) || [];
+    if (matches.length === 1) {
+      output.push([matches[0]]);
+      mapped++;
+    } else {
+      output.push(['']);
+      if (matches.length > 1) ambiguous++;
+      else unmatched++;
+    }
+  });
+
+  if (mapped) {
+    // Cadangan khusus dibuat sebelum mengisi relasi ID pada catatan historis.
+    const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss');
+    const baseName = ('Backup_Akademik_Database_HalaqahID_' + stamp).slice(0, 95);
+    let backupName = baseName;
+    let suffix = 1;
+    while (ss.getSheetByName(backupName)) {
+      backupName = (baseName.slice(0, 90) + '_' + suffix++).slice(0, 99);
+    }
+    const backup = database.copyTo(ss);
+    backup.setName(backupName);
+    database.getRange(2, activityHallIdIdx + 1, output.length, 1).setValues(output);
+
+    let report = ss.getSheetByName('Laporan_Migrasi_Akademik');
+    if (!report) {
+      report = ss.insertSheet('Laporan_Migrasi_Akademik');
+      report.appendRow(['Waktu', 'Sheet Asal', 'Sheet Cadangan', 'Kolom Ditambahkan', 'Status']);
+      report.setFrozenRows(1);
+    }
+    report.appendRow([
+      new Date(), SHEET_NAME, backupName, 'Halaqah ID',
+      'Backfill riwayat aman: ' + mapped + ' ID terhubung berdasarkan nama Halaqah unik; ' +
+        ambiguous + ' ambigu dan ' + unmatched + ' tidak cocok dibiarkan kosong. Program historis tidak ditebak.'
+    ]);
+  } else if (ambiguous || unmatched) {
+    let report = ss.getSheetByName('Laporan_Migrasi_Akademik');
+    if (!report) {
+      report = ss.insertSheet('Laporan_Migrasi_Akademik');
+      report.appendRow(['Waktu', 'Sheet Asal', 'Sheet Cadangan', 'Kolom Ditambahkan', 'Status']);
+      report.setFrozenRows(1);
+    }
+    report.appendRow([
+      new Date(), SHEET_NAME, '-', 'Halaqah ID',
+      'Backfill riwayat aman: 0 terhubung; ' + ambiguous + ' ambigu dan ' +
+        unmatched + ' tidak cocok dibiarkan kosong. Program historis tidak ditebak.'
+    ]);
+  }
+
+  properties.setProperty(propertyKey, '1');
+  return { mapped: mapped, ambiguous: ambiguous, unmatched: unmatched };
+}
+
 function ensureAllSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let db = ss.getSheetByName(SHEET_NAME);
@@ -306,6 +406,7 @@ function ensureAllSheets() {
 
   // Isi hanya relasi Halaqah yang dapat dibuktikan unik; nama duplikat dibiarkan kosong.
   backfillUniqueSantriHalaqahIds_();
+  backfillUniqueActivityHalaqahIds_();
 }
 
 function getDbSheet() {
