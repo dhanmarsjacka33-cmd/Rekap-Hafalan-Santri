@@ -950,35 +950,50 @@
       workbook.modified = new Date();
 
       const groups = new Map();
-      sourceHalaqah.forEach((hall) => {
+      const hallsByName = new Map();
+      sourceHalaqah.forEach((hall, index) => {
         const name = String(hall.nama || "").trim();
         if (!name) return;
-        const key = normalizeName(name);
-        if (!groups.has(key)) {
-          groups.set(key, {
-            nama: name,
-            guru: String(hall.guru || hall.nama_guru || "").trim(),
-            status: String(hall.status || "Aktif").trim(),
-            jenis_program: String(hall.jenis_program || "Belum ditentukan"),
-            students: []
-          });
-        }
+        const id = String(hall.id || "").trim();
+        const key = id ? "id:" + id : "missing-id:" + index;
+        groups.set(key, {
+          id: id,
+          nama: name,
+          guru: String(hall.guru || hall.nama_guru || "").trim(),
+          status: String(hall.status || "Aktif").trim(),
+          jenis_program: String(hall.jenis_program || "Belum ditentukan"),
+          students: []
+        });
+        const nameKey = normalizeName(name);
+        if (!hallsByName.has(nameKey)) hallsByName.set(nameKey, []);
+        hallsByName.get(nameKey).push({ id: id, key: key, hall: hall });
       });
 
-      const unassignedKey = "__belum_ditentukan__";
       sourceSantri.forEach((student) => {
         const hallName = String(student.halaqah || "").trim();
-        const key = normalizeName(hallName) || unassignedKey;
-        if (!groups.has(key)) {
-          groups.set(key, {
-            nama: hallName || "Belum ditentukan",
-            guru: "",
-            status: hallName ? "Tidak terdaftar di Master Halaqah" : "-",
-            jenis_program: String(student.jenis_program || "Belum ditentukan"),
-            students: []
-          });
+        const savedHallId = String(student.halaqah_id || "").trim();
+        let groupKey = savedHallId ? "id:" + savedHallId : "";
+        if (!groupKey || !groups.has(groupKey)) {
+          const candidates = hallsByName.get(normalizeName(hallName)) || [];
+          if (candidates.length === 1) groupKey = candidates[0].key;
+          else {
+            // Jangan menempelkan santri ke Halaqah tertentu jika nama ganda/tidak dikenal.
+            groupKey = "unlinked:" + (normalizeName(hallName) || "__tanpa_halaqah__");
+            if (!groups.has(groupKey)) {
+              groups.set(groupKey, {
+                id: "",
+                nama: hallName ? "Belum tertaut: " + hallName : "Halaqah belum ditentukan",
+                guru: "",
+                status: candidates.length > 1
+                  ? "Nama Halaqah ambigu — perlu pemeriksaan"
+                  : "Tidak terdaftar di Master Halaqah",
+                jenis_program: "Belum ditentukan",
+                students: []
+              });
+            }
+          }
         }
-        groups.get(key).students.push(student);
+        groups.get(groupKey).students.push(student);
       });
 
       const groupRows = [...groups.values()].sort((a, b) =>
