@@ -316,23 +316,29 @@
     const rows = students.map((student, index) => {
       // Batas awal/akhir memakai semua jenis setoran, karena kategori
       // Sabaq baru diterapkan di tengah periode. Halaman tetap menghitung Sabaq.
-      const studentKey = normalizeName(student.nama);
+      const studentProgram = student.jenis_program ||
+        (typeof window.getHalaqahProgram === "function" ? window.getHalaqahProgram(student) : "");
+      const isTahsinProgram = studentProgram === "Tahsin";
+      const programOfRecord = record => record.jenis_program ||
+        (String(record.juz || "").startsWith("Iqra") ? "Tahsin" : "Tahfidz");
       const allHistory = records
         .filter((record) =>
           isSetoranRecord(record) &&
           !!dateKeyOf(record.tanggal) &&
-          recordMatchesStudent(record, student)
+          recordMatchesStudent(record, student) &&
+          (!studentProgram || programOfRecord(record) === studentProgram)
         )
         .sort((a, b) =>
           timestampOf(a.tanggal) - timestampOf(b.tanggal)
         );
-      const history = allHistory.filter((record) =>
-        categoryOf(record.evaluasi) === "Sabaq"
+      const history = isTahsinProgram ? [] : allHistory.filter((record) =>
+        categoryOf(record.evaluasi) === "Sabaq" &&
+        !String(record.juz || "").startsWith("Iqra")
       );
 
       const first = allHistory[0] || null;
       const last = allHistory[allHistory.length - 1] || null;
-      const totalLines = history.reduce(
+      const totalLines = isTahsinProgram ? "" : history.reduce(
         (sum, record) => sum + (Number(record.jumlah_baris) || 0), 0
       );
 
@@ -342,31 +348,23 @@
         String(record.tipe || "").trim().toLowerCase() === "ujian_semester" &&
         recordMatchesStudent(record, student)
       );
-      const latestScoredExams = new Map();
-      const latestUnscoredExams = new Map();
+      // Gunakan catatan terbaru untuk setiap jenis ujian, termasuk status belum dinilai.
+      const latestExams = new Map();
       matchingExamRecords.forEach((record) => {
         const type = examTypeOf(record);
         if (!examTypes.some((exam) => exam.key === type)) return;
-
-        // Catatan terbaru yang memiliki nilai valid diprioritaskan agar
-        // catatan susulan yang belum diisi tidak mengosongkan nilai lama.
-        const target = examScoreOf(record) === "-"
-          ? latestUnscoredExams
-          : latestScoredExams;
-        const previous = target.get(type);
+        const previous = latestExams.get(type);
         if (!previous || timestampOf(record.tanggal) >= timestampOf(previous.tanggal)) {
-          target.set(type, record);
+          latestExams.set(type, record);
         }
       });
-      const latestExams = new Map();
-      examTypes.forEach((exam) => {
-        const selected = latestScoredExams.get(exam.key) ||
-          latestUnscoredExams.get(exam.key);
-        if (selected) latestExams.set(exam.key, selected);
-      });
 
-      const pts = ptsRange(allHistory, history, latestExams.get("uts tahfidz"));
-      const pas = assessmentRange(allHistory, history, latestExams.get("uas tahfidz"));
+      const pts = isTahsinProgram
+        ? emptyAssessmentRange()
+        : ptsRange(allHistory, history, latestExams.get("uts tahfidz"));
+      const pas = isTahsinProgram
+        ? emptyAssessmentRange()
+        : assessmentRange(allHistory, history, latestExams.get("uas tahfidz"));
 
       const legacyExams = matchingExamRecords
         .filter(record => examTypeOf(record) === "ujian tahsin/iqra")
@@ -405,12 +403,13 @@
         nama: student.nama || "-",
         kelas: student.kelas || "-",
         halaqah: student.halaqah || "-",
+        program: studentProgram || "Belum ditentukan",
         firstDate: first ? dateLabel(first.tanggal) : "-",
         first: locationOf(first),
         lastDate: last ? dateLabel(last.tanggal) : "-",
         last: locationOf(last),
         totalLines,
-        totalPages: Math.ceil(totalLines / 15),
+        totalPages: isTahsinProgram ? "" : Math.ceil(totalLines / 15),
         pts,
         pas,
         exams,
