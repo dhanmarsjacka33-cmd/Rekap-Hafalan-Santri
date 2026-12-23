@@ -2796,7 +2796,10 @@ if (byId("print-rapor-massal-btn")) {
         if (studentSelect && ![...studentSelect.options].some(option => option.value === student.nama)) {
           option(studentSelect, student.nama, student.nama);
         }
-        if (studentSelect) studentSelect.value = student.nama;
+        if (studentSelect) {
+          studentSelect.value = student.nama;
+          studentSelect.dispatchEvent(new Event("change"));
+        }
 
         byId("generate-report-btn").click();
         const printArea = byId("print-area");
