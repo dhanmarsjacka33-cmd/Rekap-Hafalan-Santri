@@ -202,6 +202,10 @@ function backupSheetBeforeSchemaChange_(sheet, label, requiredHeaders) {
 }
 
 function backfillUniqueSantriHalaqahIds_() {
+  const properties = PropertiesService.getScriptProperties();
+  if (properties.getProperty('RHS_ACADEMIC_HALL_ID_BACKFILL_V1') === '1') {
+    return { mapped: 0, ambiguous: 0, unmatched: 0, skipped: true };
+  }
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const studentSheet = ss.getSheetByName(SH_MASTER_SANTRI);
   const hallSheet = ss.getSheetByName(SH_MASTER_HALAQAH);
@@ -275,6 +279,8 @@ function backfillUniqueSantriHalaqahIds_() {
       ]);
     }
   }
+  // Backfill ini hanya perlu dilakukan sekali setelah seluruh sheet berhasil dibaca.
+  properties.setProperty('RHS_ACADEMIC_HALL_ID_BACKFILL_V1', '1');
   return { mapped: mapped, ambiguous: ambiguous, unmatched: unmatched };
 }
 
