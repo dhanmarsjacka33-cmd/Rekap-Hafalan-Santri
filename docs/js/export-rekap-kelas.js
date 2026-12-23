@@ -1109,6 +1109,7 @@
       "<tr>" +
         "<td>" + row.no + "</td>" +
         "<td class='name'>" + htmlEscape(row.nama) + "</td>" +
+        "<td>" + htmlEscape(row.program || "Belum ditentukan") + "</td>" +
         "<td>" + htmlEscape(locationLabel(row.first)) + "</td>" +
         "<td>" + htmlEscape(locationLabel(row.last)) + "</td>" +
         "<td>" + row.totalLines + "</td>" +
@@ -1149,14 +1150,14 @@
         day: "2-digit", month: "long", year: "numeric"
       })) +
       "</p><table><thead><tr>" +
-      "<th style='width:3%'>No</th><th style='width:16%'>Nama Santri</th>" +
-      "<th>Hafalan Awal<br>(Juz/Surat/Ayat)</th><th>Hafalan Terakhir<br>(Juz/Surat/Ayat)</th>" +
+      "<th style='width:3%'>No</th><th style='width:16%'>Nama Santri</th><th style='width:8%'>Program</th>" +
+      "<th>Hafalan Awal<br>(Juz/Jilid/Surat/Halaman)</th><th>Hafalan Terakhir<br>(Juz/Jilid/Surat/Halaman)</th>" +
       "<th style='width:6%'>Baris</th><th style='width:7%'>Halaman</th>" +
       "<th style='width:8%'>UTS Tahfidz</th><th style='width:8%'>UAS Tahfidz</th>" +
       "<th style='width:9%'>UTS Tahsin/Iqra</th><th style='width:9%'>UAS Tahsin/Iqra</th>" +
       "<th style='width:6%'>Ujian lama perlu verifikasi</th>" +
       "</tr></thead><tbody>" + body + "</tbody></table>" +
-      "<p class='note'>Jumlah halaman dibulatkan ke atas: 15 baris = 1 halaman. PTS/PAS memakai catatan ujian terbaru yang sesuai; lembar Excel tambahan memuat rincian nilai Tahsin/Iqra.</p>" +
+      "<p class='note'>Total baris dan halaman Sabaq dihitung untuk program Tahfidz; kolom tersebut dibiarkan kosong pada Tahsin/Iqra. Nilai ditampilkan terpisah menurut UTS/UAS dan program. Catatan ujian Tahsin/Iqra yang belum terverifikasi tetap dilaporkan terpisah di Excel.</p>" +
       "<script>window.onload=function(){setTimeout(function(){window.print();},300)};<\/script>" +
       "</body></html>"
     );
