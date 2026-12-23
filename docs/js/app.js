@@ -1015,18 +1015,7 @@ async function saveAttendance(student, input) {
 }
 
 window.openSetoran = function(student) {
-  selectedStudent = student;
-  const hall = (window.masterHalaqah || []).find(h => String(h.id) === String(student.halaqah_id)) ||
-    (window.masterHalaqah || []).find(h => h.nama === getHalaqahName(student));
-  const program = String(student.jenis_program || hall?.jenis_program || '').trim();
-  byId("selected-student").textContent = student.nama;
-  byId("selected-meta").textContent = `${getHalaqahName(student)} · ${program || 'Program belum ditentukan'} · Kelas ${student.kelas}`;
-  byId("f-tanggal-setoran").value = getActiveDate();
-  byId("ujian-panel").classList.add("hidden"); byId("setoran-panel").classList.remove("hidden");
-  const sel = byId("f-tipe-setoran");
-  if (sel) { sel.value = program === "Tahsin" ? "Iqra" : "Al-Quran"; sel.dispatchEvent(new Event("change")); }
-  byId("setoran-panel").scrollIntoView({behavior: "smooth", block: "start"});
-  if (typeof window.renderPanelRiwayat === 'function') window.renderPanelRiwayat(student);
+  selectedStudent = student; byId("selected-student").textContent = student.nama; byId("selected-meta").textContent = `${getHalaqahName(student)} · Kelas ${student.kelas}`; byId("f-tanggal-setoran").value = getActiveDate(); byId("ujian-panel").classList.add("hidden"); byId("setoran-panel").classList.remove("hidden"); const sel = byId("f-tipe-setoran"); if (sel) { sel.value = "Al-Quran"; sel.dispatchEvent(new Event("change")); } byId("setoran-panel").scrollIntoView({behavior: "smooth", block: "start"}); if (typeof window.renderPanelRiwayat === 'function') window.renderPanelRiwayat(student);
 };
 function openUjian(student) { selectedStudent = student; byId("ujian-selected-student").textContent = student.nama; byId("ujian-selected-meta").textContent = `${getHalaqahName(student)} · Kelas ${student.kelas}`; byId("u-tanggal").value = getActiveDate(); byId("setoran-panel").classList.add("hidden"); byId("ujian-panel").classList.remove("hidden"); byId("ujian-panel").scrollIntoView({behavior: "smooth", block: "start"}); }
 
@@ -2466,35 +2455,9 @@ if (byId("mutasi-form")) byId("mutasi-form").addEventListener("submit", async e 
 });
 
 if (byId("profile-form")) byId("profile-form").addEventListener("submit", async e => {
-  e.preventDefault();
-  const error = byId("profile-error"); error.classList.add("hidden");
-  const name = byId("profile-name").value.trim(), halaqah = byId("profile-halaqah").value.trim();
-  const kelas = byId("profile-class").value.trim(), isStudent = modalState?.type === "student";
-  if (cropper) byId("btn-crop").click();
-  const foto = byId("profile-foto").value.trim();
-  if (!name || !halaqah || (isStudent && !kelas)) { error.textContent = "Lengkapi semua kolom."; error.classList.remove("hidden"); return; }
-  const submit = byId("profile-submit"); submit.disabled = true; let result;
-  try {
-    if (isStudent) {
-      const ex = modalState.data;
-      const matches = (window.masterHalaqah || []).filter(h => normalizeStudentKey(h.nama) === normalizeStudentKey(halaqah));
-      const sameExistingHall = ex && normalizeStudentKey(ex.halaqah) === normalizeStudentKey(halaqah);
-      const halaqahId = sameExistingHall && ex.halaqah_id ? ex.halaqah_id : (matches.length === 1 ? matches[0].id : "");
-      if (!halaqahId) {
-        if (matches.length > 1) throw new Error("Nama Halaqah tidak unik. Admin perlu menyelesaikan duplikasi nama pada master Halaqah.");
-        throw new Error("Pilih Halaqah yang sudah terdaftar di master Halaqah.");
-      }
-      if (ex?.id) result = await window.dataSdk.updateSantri({ id: ex.id, nama: name, kelas, halaqah, halaqah_id: halaqahId, foto, status: 'Aktif', user: window.currentUser.username });
-      else result = await window.dataSdk.createSantri({ nama: name, kelas, halaqah, halaqah_id: halaqahId, foto, status: 'Aktif', user: window.currentUser.username });
-    } else {
-      const ex = modalState.data, jenis_program = byId("profile-halaqah-program").value;
-      if (ex?.id) result = await window.dataSdk.updateHalaqah({ id: ex.id, nama: halaqah, guru: name, jenis_program, status: 'Aktif', user: window.currentUser.username });
-      else result = await window.dataSdk.createHalaqah({ nama: halaqah, guru: name, jenis_program, status: 'Aktif', user: window.currentUser.username });
-    }
-  } catch (err) { result = {isOk:false, message:err.message}; }
-  submit.disabled = false;
-  if (result?.isOk) { closeProfileModal(); showToast("Tersimpan"); }
-  else { error.textContent = result?.message || "Gagal menyimpan."; error.classList.remove("hidden"); }
+  e.preventDefault(); const error = byId("profile-error"); error.classList.add("hidden"); const name = byId("profile-name").value.trim(); const halaqah = byId("profile-halaqah").value.trim(); const kelas = byId("profile-class").value.trim(); if (cropper) byId("btn-crop").click(); const foto = byId("profile-foto").value.trim(); const isStudent = modalState?.type === "student"; if (!name || !halaqah || (isStudent && !kelas)) { error.textContent = "Lengkapi semua kolom."; error.classList.remove("hidden"); return; } const submit = byId("profile-submit"); submit.disabled = true; let result;
+  if (isStudent) { const ex = modalState.data; if (ex && ex.id) { result = await window.dataSdk.updateSantri({ id: ex.id, nama: name, kelas, halaqah, foto, status: 'Aktif', user: window.currentUser.username }); } else { result = await window.dataSdk.createSantri({ nama: name, kelas, halaqah, foto, status: 'Aktif', user: window.currentUser.username }); } } else { const ex = modalState.data; if (ex && ex.id) { result = await window.dataSdk.updateHalaqah({ id: ex.id, nama: halaqah, guru: name, status: 'Aktif', user: window.currentUser.username }); } else { result = await window.dataSdk.createHalaqah({ nama: halaqah, guru: name, status: 'Aktif', user: window.currentUser.username }); } }
+  submit.disabled = false; if (result.isOk) { closeProfileModal(); showToast("Tersimpan"); } else { error.textContent = "Gagal menyimpan."; error.classList.remove("hidden"); }
 });
 
 if (byId("export-csv-btn")) byId("export-csv-btn").addEventListener("click", () => {
