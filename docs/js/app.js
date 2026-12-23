@@ -1546,7 +1546,9 @@ function updateTipeUjianAdmin(record, tipeBaru, selectEl) {
   }
 
   selectEl.disabled = true;
-  window.dataSdk.update({ ...record, surah: tipeBaru }, true)
+  const jenisProgram = tipeBaru.includes("Tahsin/Iqra") ? "Tahsin" : "Tahfidz";
+  const periode = tipeBaru.startsWith("UTS") ? "UTS" : "UAS";
+  window.dataSdk.update({ ...record, surah: tipeBaru, jenis_program: jenisProgram, periode }, true)
     .then(async result => {
       if (!result || !result.isOk) throw new Error((result && result.message) || "Gagal menyimpan perubahan.");
       record.surah = tipeBaru;
@@ -1622,14 +1624,16 @@ function renderRekapUjianGlobal() {
       <td class="text-center px-3 py-2 border-r border-amber-200/50 text-stone-500">${i + 1}</td>
       <td class="px-4 py-2 border-r border-amber-200/50 font-semibold">${esc(item.nama)}</td>
       <td class="text-center px-3 py-2 border-r border-amber-200/50 text-xs">${esc(item.halaqah || "-")}</td>
+      <td class="text-center px-3 py-2 border-r border-amber-200/50 text-xs">${esc(u.jenis_program || "—")}</td>
       <td class="text-center px-3 py-2 border-r border-amber-200/50 text-xs">${esc(item.kelas || "-")}</td>
       <td class="text-center px-4 py-2 border-r border-amber-200/50 font-bold text-[#1f6f54] text-xs" data-column="tipe">${esc(tipeUjian)}</td>
       <td class="text-center px-3 py-2 border-r border-amber-200/50 text-xs text-stone-500">${u.tanggal ? new Date(u.tanggal).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "-"}</td>
-      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(u.juz || "-")}</td>
-      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(u.jumlah_baris ?? "-")}</td>
-      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(fash)}</td>
-      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-black text-lg">${esc(u.ayat || u.nilai || "-")}</td>
-      <td class="text-center px-4 py-2"><span class="px-2 py-1 rounded text-[11px] font-bold uppercase tracking-wider ${predClass}">${esc(u.status || "-")}</span></td>`;
+      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(u.juz || "—")}</td>
+      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(u.jumlah_baris === "" || u.jumlah_baris == null ? "—" : u.jumlah_baris)}</td>
+      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-bold">${esc(fash || "—")}</td>
+      <td class="text-center px-2 py-2 border-r border-amber-200/50 font-black text-lg">${esc(u.ayat || u.nilai || "—")}</td>
+      <td class="text-center px-4 py-2 border-r border-amber-200/50 text-xs font-semibold">${esc(u.status_penilaian || (u.ayat === "" || u.ayat == null ? "Belum Dinilai" : "Sudah Dinilai"))}</td>
+      <td class="text-center px-4 py-2"><span class="px-2 py-1 rounded text-[11px] font-bold uppercase tracking-wider ${predClass}">${esc(u.status || "—")}</span></td>`;
 
     if (isAdmin && pilihanTipe.includes(tipeUjian)) {
       const cell = tr.querySelector('[data-column="tipe"]');
