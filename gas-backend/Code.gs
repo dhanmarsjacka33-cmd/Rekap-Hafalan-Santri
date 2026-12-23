@@ -254,18 +254,26 @@ function backfillUniqueSantriHalaqahIds_() {
 
   if (mapped) {
     studentSheet.getRange(2, sHallIdIdx + 1, ids.length, 1).setValues(ids);
+  }
+  if (mapped || ambiguous || unmatched) {
     let report = ss.getSheetByName('Laporan_Migrasi_Akademik');
     if (!report) {
       report = ss.insertSheet('Laporan_Migrasi_Akademik');
       report.appendRow(['Waktu', 'Sheet Asal', 'Sheet Cadangan', 'Kolom Ditambahkan', 'Status']);
       report.setFrozenRows(1);
     }
-    report.appendRow([
-      new Date(), 'Master_Santri', '-',
-      'Halaqah ID',
-      'Backfill aman: ' + mapped + ' ID terhubung berdasarkan nama Halaqah unik; ' +
-        ambiguous + ' ambigu dan ' + unmatched + ' tidak cocok dibiarkan kosong.'
-    ]);
+    const hasBackfillReport = report.getLastRow() > 1 &&
+      report.getRange(2, 5, report.getLastRow() - 1, 1).getValues().some(row =>
+        String(row[0] || '').indexOf('Backfill aman:') === 0
+      );
+    if (!hasBackfillReport) {
+      report.appendRow([
+        new Date(), 'Master_Santri', '-',
+        'Halaqah ID',
+        'Backfill aman: ' + mapped + ' ID terhubung berdasarkan nama Halaqah unik; ' +
+          ambiguous + ' ambigu dan ' + unmatched + ' tidak cocok dibiarkan kosong.'
+      ]);
+    }
   }
   return { mapped: mapped, ambiguous: ambiguous, unmatched: unmatched };
 }
