@@ -131,8 +131,10 @@
         setError("profile-error", "Nama, Halaqah, dan Kelas (untuk santri) wajib diisi.");
         return;
       }
-      const hall = findHall(hallName);
-      if (!hall) {
+      const linkedHall = isStudent ? findHall(state.data && state.data.halaqah_id
+        ? { halaqah_id: state.data.halaqah_id, halaqah: hallName }
+        : hallName) : null;
+      if (isStudent && !linkedHall) {
         setError("profile-error", "Pilih Halaqah yang sudah terdaftar pada Master Halaqah.");
         return;
       }
@@ -151,8 +153,8 @@
             id: state.data && state.data.id,
             nama: name,
             kelas: className,
-            halaqah: hall.nama,
-            halaqah_id: hall.id,
+            halaqah: linkedHall.nama,
+            halaqah_id: linkedHall.id,
             foto: photo,
             status: "Aktif",
             user: window.currentUser && window.currentUser.username
@@ -163,7 +165,7 @@
         } else {
           const payload = {
             id: state.data && state.data.id,
-            nama: hall.nama,
+            nama: hallName,
             guru: name,
             status: "Aktif",
             sumber: state.data && state.data.sumber || "custom",
