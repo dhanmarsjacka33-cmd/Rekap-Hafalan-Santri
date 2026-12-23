@@ -1274,7 +1274,7 @@ function renderLeaderboard() {
     } else if (activeLeaderboardTab === "wanted") {
       const targetDateStr = getActiveDate(); const targetDateObj = new Date(targetDateStr + "T12:00:00"); let earliestRecordDate = new Date(); if ((window.records || []).length > 0) { const times = (window.records || []).map(r => new Date(dateKey(r.tanggal) + "T12:00:00").getTime()).filter(t => !isNaN(t)); if (times.length > 0) earliestRecordDate = new Date(Math.min(...times)); } const map = new Map();
       activityRecords().filter(r => !!findActiveStudentForRecord(r) && r.tipe === "setoran_kehadiran").forEach(r => { const rDateStr = dateKey(r.tanggal); const student = findActiveStudentForRecord(r); const key = studentIdentityKey(student); if (rDateStr <= targetDateStr) { const curr = map.get(key); if (!curr || rDateStr > curr.lastDateStr) map.set(key, {lastDateStr: rDateStr, halaqah: r.halaqah, kelas: r.kelas}); } });
-      const students = studentList().filter(s => { const hName = getHalaqahName(s); if (EXCLUDED_TAHSIN_HALAQAH.includes(hName)) return false; return (!h || hName === h) && (!k || s.kelas === k) && (!jenjangFilter || getJenjang(s.kelas) === jenjangFilter); }); let wantedList = [];
+      const students = studentList().filter(s => { const hName = getHalaqahName(s); const program = typeof window.getHalaqahProgram === "function" ? window.getHalaqahProgram(s) : ""; if (program !== "Tahfidz") return false; return (!h || hName === h) && (!k || s.kelas === k) && (!jenjangFilter || getJenjang(s.kelas) === jenjangFilter); }); let wantedList = [];
       students.forEach(s => { const record = map.get(studentIdentityKey(s)); let diffDays = 0; if (record) { const lastD = new Date(record.lastDateStr + "T12:00:00"); diffDays = Math.floor((targetDateObj - lastD) / (1000 * 60 * 60 * 24)); } else { diffDays = Math.floor((targetDateObj - earliestRecordDate) / (1000 * 60 * 60 * 24)); if (diffDays < 0) diffDays = 0; } if (diffDays >= 5) wantedList.push({nama: s.nama, halaqah: getHalaqahName(s), kelas: s.kelas, daysMissed: diffDays}); });
       wantedList.sort((a, b) => b.daysMissed - a.daysMissed); byId("leaderboard-empty").classList.toggle("hidden", wantedList.length > 0);
       wantedList.slice(0, 16).forEach(item => { const node = byId("leaderboard-wanted-template").content.cloneNode(true); node.querySelector(".wanted-name").textContent = item.nama; node.querySelector(".wanted-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; const s = students.find(x => x.nama === item.nama); if (s && s.foto && s.foto.length > 100) { const img = node.querySelector(".wanted-photo"); img.src = s.foto; img.classList.remove("hidden"); node.querySelector(".wanted-placeholder").classList.add("hidden"); } node.querySelector(".wanted-days").textContent = `${item.daysMissed} HARI`; list.appendChild(node); currentLeaderboardData.push({...item, rank: "-", type: 'wanted'}); });
@@ -1520,7 +1520,7 @@ function renderRekapBulanan() {
 }
 function updateTipeUjianAdmin(record, tipeBaru, selectEl) {
   const tipeLama = String(record.surah || "");
-  const pilihanTipe = ["UTS Tahfidz", "UAS Tahfidz"];
+  const pilihanTipe = ["UTS Tahfidz", "UAS Tahfidz", "UTS Tahsin/Iqra", "UAS Tahsin/Iqra"];
 
   if (!window.currentUser || window.currentUser.role !== "Admin") {
     selectEl.value = tipeLama;
@@ -1598,7 +1598,7 @@ function renderRekapUjianGlobal() {
   }
 
   const isAdmin = !!(window.currentUser && window.currentUser.role === "Admin");
-  const pilihanTipe = ["UTS Tahfidz", "UAS Tahfidz"];
+  const pilihanTipe = ["UTS Tahfidz", "UAS Tahfidz", "UTS Tahsin/Iqra", "UAS Tahsin/Iqra"];
 
   filtered.forEach((item, i) => {
     const u = item.record;
