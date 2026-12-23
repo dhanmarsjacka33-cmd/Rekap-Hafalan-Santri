@@ -98,6 +98,9 @@
         typeSelect.value = program === "Tahsin" ? "Iqra" : "Al-Quran";
         typeSelect.dispatchEvent(new Event("change"));
       }
+      const meta = $("selected-meta");
+      if (meta) meta.textContent = String(student.halaqah || "") + " · " +
+        (program || "Program belum ditentukan") + " · Kelas " + String(student.kelas || "");
       return result;
     };
   }
@@ -213,46 +216,36 @@
 
   function ensureExamMetadataFields() {
     const form = $("ujian-form");
-    if (!form || $("u-tahun-ajaran")) return;
-    const firstGrid = form.querySelector(".grid");
-    if (!firstGrid) return;
-    const metadata = document.createElement("div");
-    metadata.id = "ujian-academic-metadata";
-    metadata.className = "grid grid-cols-1 sm:grid-cols-3 gap-3";
-    metadata.innerHTML =
-      '<div><label class="block text-sm font-semibold mb-1" for="u-tahun-ajaran">Tahun Ajaran</label>' +
-      '<input id="u-tahun-ajaran" type="text" class="field-input" placeholder="Contoh: 2026/2027" maxlength="20" required></div>' +
-      '<div><label class="block text-sm font-semibold mb-1" for="u-semester">Semester</label>' +
-      '<select id="u-semester" class="field-input" required><option value="">Pilih semester</option><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></div>' +
-      '<div><label class="block text-sm font-semibold mb-1" for="u-status-penilaian">Status Penilaian</label>' +
-      '<select id="u-status-penilaian" class="field-input">' +
-      GRADE_STATUSES.map(v => '<option value="' + escText(v) + '">' + escText(v) + '</option>').join("") +
-      '</select></div>';
-    firstGrid.insertAdjacentElement("afterend", metadata);
-
-    const programInfo = document.createElement("p");
-    programInfo.id = "u-program-status";
-    programInfo.className = "text-xs rounded-lg bg-white border border-amber-200 px-3 py-2 text-amber-900";
-    metadata.insertAdjacentElement("afterend", programInfo);
-
-    const scoreFields = form.querySelector("#u-kelancaran").closest(".grid");
-    const statusSelect = $("u-status-penilaian");
-    const note = $("u-catatan");
-    function toggleScoring() {
-      const scored = statusSelect.value === "Sudah Dinilai";
-      if (scoreFields) scoreFields.classList.toggle("hidden", !scored);
-      ["u-kelancaran", "u-tajwid", "u-fashahah"].forEach(id => {
-        const input = $(id);
-        if (input) {
-          input.required = scored;
-          input.disabled = !scored;
-          if (!scored) input.value = "";
-        }
-      });
-      if (note) note.required = scored;
+    if (!form) return;
+    if (!$("u-tahun-ajaran")) {
+      const firstGrid = form.querySelector(".grid");
+      if (!firstGrid) return;
+      const metadata = document.createElement("div");
+      metadata.id = "ujian-academic-metadata";
+      metadata.className = "grid grid-cols-1 sm:grid-cols-3 gap-3";
+      metadata.innerHTML =
+        '<div><label class="block text-sm font-semibold mb-1" for="u-tahun-ajaran">Tahun Ajaran</label>' +
+        '<input id="u-tahun-ajaran" type="text" class="field-input" placeholder="Contoh: 2026/2027" maxlength="30" required></div>' +
+        '<div><label class="block text-sm font-semibold mb-1" for="u-semester">Semester</label>' +
+        '<select id="u-semester" class="field-input" required><option value="">Pilih semester</option><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select></div>' +
+        '<div><label class="block text-sm font-semibold mb-1" for="u-status-penilaian">Status Penilaian</label>' +
+        '<select id="u-status-penilaian" class="field-input">' +
+        GRADE_STATUSES.map(v => '<option value="' + escText(v) + '">' + escText(v) + '</option>').join("") +
+        '</select></div>';
+      firstGrid.insertAdjacentElement("afterend", metadata);
     }
-    statusSelect.addEventListener("change", toggleScoring);
-    toggleScoring();
+
+    // Elemen keterangan program tetap dibuat, termasuk pada halaman yang
+    // sudah mempunyai field tahun ajaran/semester statis di HTML.
+    if (!$("u-program-status")) {
+      const anchor = $("u-score-fields") || $("u-score-hint") || $("u-catatan")?.parentElement;
+      if (anchor) {
+        const programInfo = document.createElement("p");
+        programInfo.id = "u-program-status";
+        programInfo.className = "text-xs rounded-lg bg-white border border-amber-200 px-3 py-2 text-amber-900";
+        anchor.insertAdjacentElement("beforebegin", programInfo);
+      }
+    }
   }
 
   function setExamTypeOptions(student) {
@@ -297,6 +290,10 @@
       const result = originalOpenUjian.apply(this, arguments);
       setExamTypeOptions(student);
       ensureExamMetadataFields();
+      const program = window.getHalaqahProgram(student);
+      const meta = $("ujian-selected-meta");
+      if (meta) meta.textContent = String(student.halaqah || "") + " · " +
+        (program || "Program belum ditentukan") + " · Kelas " + String(student.kelas || "");
       const status = $("u-status-penilaian");
       if (status) {
         status.value = "Sudah Dinilai";
