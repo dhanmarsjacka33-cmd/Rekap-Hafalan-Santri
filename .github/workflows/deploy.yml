@@ -24,6 +24,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate JavaScript syntax
+        run: |
+          for file in docs/js/*.js; do
+            echo "Checking $file"
+            node --check "$file"
+          done
+          echo "Checking GAS backend source"
+          node --check < gas-backend/Code.gs
+
       - name: Setup Pages
         uses: actions/configure-pages@v4
 
