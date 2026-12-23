@@ -1590,6 +1590,7 @@ function renderRekapUjianGlobal() {
   const selectedHall = byId("rekap-ujian-halaqah") ? byId("rekap-ujian-halaqah").value : "";
   const h = selectedHall;
   const k = byId("rekap-ujian-kelas") ? byId("rekap-ujian-kelas").value : "";
+  const programFilter = byId("f-program") ? byId("f-program").value : "";
   const allUjian = (window.records || []).filter(r =>
     String(r.tipe || "").trim().toLowerCase() === "ujian_semester"
   );
@@ -1605,6 +1606,7 @@ function renderRekapUjianGlobal() {
     };
   }).filter(item =>
     (!isGuru || halaqahList().length > 0) &&
+    matchesProgramSelection_(getRecordProgram_(item.record), programFilter) &&
     (!h || normalizeStudentKey(item.halaqah) === normalizeStudentKey(h)) &&
     (!k || normalizeStudentKey(item.kelas) === normalizeStudentKey(k))
   ).sort((a, b) =>
