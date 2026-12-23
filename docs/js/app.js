@@ -171,6 +171,8 @@ function stageAttendanceDraft_(student, status, date = getActiveDate(), savedSta
       nama_santri: student.nama,
       kelas: student.kelas || '',
       halaqah: getHalaqahName(student),
+      halaqah_id: student.halaqah_id || '',
+      jenis_program: getStudentProgram_(student),
       tanggal: getIsoForDate(date),
       tipe: 'kehadiran',
       kehadiran: status
@@ -1627,10 +1629,13 @@ function renderRekapUjianGlobal() {
   }
 
   const isAdmin = !!(window.currentUser && window.currentUser.role === "Admin");
-  const pilihanTipe = ["UTS Tahfidz", "UAS Tahfidz", "UTS Tahsin/Iqra", "UAS Tahsin/Iqra"];
 
   filtered.forEach((item, i) => {
     const u = item.record;
+    const programUjian = getRecordProgram_(u);
+    const pilihanTipe = programUjian === "Tahsin"
+      ? ["UTS Tahsin/Iqra", "UAS Tahsin/Iqra"]
+      : ["UTS Tahfidz", "UAS Tahfidz"];
     const tr = document.createElement("tr");
     tr.className = "border-b border-amber-200/50 hover:bg-amber-50/20";
     let predClass = "text-indigo-700 bg-indigo-50";
