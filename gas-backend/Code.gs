@@ -733,14 +733,54 @@ function createRecord(data) {
       resolvedStudentId = resolveMasterSantriIdByName_(data.nama_santri);
     }
     const hall = resolveHalaqahForSantri_(resolvedStudentId, { halaqah_id: data.halaqah_id, halaqah: data.halaqah });
+
+    if (String(data.tipe || '').trim() === 'ujian_semester') {
+      const examType = String(data.surah || '').trim();
+      const expectedProgram = examType.includes('Tahsin/Iqra') ? 'Tahsin' :
+        examType.includes('Tahfidz') ? 'Tahfidz' : '';
+      const allowedTypes = ['UTS Tahfidz', 'UAS Tahfidz', 'UTS Tahsin/Iqra', 'UAS Tahsin/Iqra'];
+      if (!hall || !['Tahfidz', 'Tahsin'].includes(String(hall.jenis_program || ''))) {
+        return err('Program Halaqah belum ditentukan. Admin harus mengatur Jenis Program terlebih dahulu.');
+      }
+      if (!allowedTypes.includes(examType) || expectedProgram !== hall.jenis_program) {
+        return err('Jenis ujian tidak sesuai dengan program Halaqah santri.');
+      }
+      const academicYear = String(data.tahun_ajaran || '').trim();
+      const semester = String(data.semester || '').trim();
+      const gradeStatus = String(data.status_penilaian || '').trim();
+      const allowedGradeStatuses = ['Sudah Dinilai', 'Belum Dinilai', 'Tidak Mengikuti', 'Dikecualikan'];
+      if (!academicYear || academicYear.length > 30 || !['Ganjil', 'Genap'].includes(semester)) {
+        return err('Tahun Ajaran dan Semester yang valid wajib diisi untuk nilai ujian.');
+      }
+      if (!allowedGradeStatuses.includes(gradeStatus)) {
+        return err('Status Penilaian harus Sudah Dinilai, Belum Dinilai, Tidak Mengikuti, atau Dikecualikan.');
+      }
+      if (gradeStatus === 'Sudah Dinilai') {
+        const scores = [
+          Number(data.juz),
+          Number(data.jumlah_baris),
+          Number((String(data.evaluasi || '').match(/Fashahah:\\s*([0-9]+(?:[.,][0-9]+)?)/i) || [])[1])
+        ];
+        if (scores.some(value => !Number.isFinite(value) || value < 10 || value > 100)) {
+          return err('Nilai Kelancaran, Tajwid, dan Fashahah harus berada pada rentang 10 sampai 100.');
+        }
+      } else {
+        // Catatan non-penilaian tidak boleh terlihat sebagai nilai nol/angka.
+        row[5] = '';
+        row[7] = '';
+        row[8] = '';
+      }
+      if (gradeStatusIdx >= 0) row[gradeStatusIdx] = gradeStatus;
+      if (yearIdx >= 0) row[yearIdx] = academicYear;
+      if (semesterIdx >= 0) row[semesterIdx] = semester;
+      if (periodIdx >= 0) row[periodIdx] = examType.startsWith('UTS') ? 'UTS' : 'UAS';
+    }
+
     if (hall) row[3] = hall.nama || data.halaqah || '';
     if (idIdx >= 0) row[idIdx] = resolvedStudentId;
     if (hallIdIdx >= 0) row[hallIdIdx] = hall ? hall.id : '';
     if (programIdx >= 0) row[programIdx] = hall ? hall.jenis_program : '';
-    if (yearIdx >= 0) row[yearIdx] = data.tahun_ajaran || '';
-    if (semesterIdx >= 0) row[semesterIdx] = data.semester || '';
-    if (periodIdx >= 0) row[periodIdx] = data.periode || '';
-    if (gradeStatusIdx >= 0) row[gradeStatusIdx] = data.status_penilaian || '';
+    if (gradeStatusIdx >= 0 && String(data.tipe || '').trim() !== 'ujian_semester') row[gradeStatusIdx] = data.status_penilaian || '';
     sheet.appendRow(row);
     return ok({ id: id, santri_id: resolvedStudentId, halaqah_id: hall ? hall.id : '', jenis_program: hall ? hall.jenis_program : '' });
   } catch (e) { return err(e.toString()); }
@@ -1789,6 +1829,21 @@ function routeApi(action, payload, sessionToken) {
         const existing = rows.slice(1).find(r => String(r[0]) === String(payload.__backendId));
         if (!existing || !authorizeExistingRecord_(existing, idColumn, profile)) {
           return err('Catatan tidak ditemukan atau tidak dapat diakses.', { code: 'FORBIDDEN' });
+        }
+        const isChangingExamCategory = String(existing[11] || '') === 'ujian_semester' &&
+          String(payload.surah || '') !== String(existing[6] || '');
+        if (isChangingExamCategory && !isAdminUser_(profile)) {
+          return err('Hanya Admin yang dapat mengklasifikasikan ulang kategori ujian lama.', { code: 'FORBIDDEN' });
+        }
+        if (isChangingExamCategory) {
+          const allowedTypes = ['UTS Tahfidz', 'UAS Tahfidz', 'UTS Tahsin/Iqra', 'UAS Tahsin/Iqra'];
+          const newType = String(payload.surah || '').trim();
+          const program = newType.includes('Tahsin/Iqra') ? 'Tahsin' :
+            newType.includes('Tahfidz') ? 'Tahfidz' : '';
+          if (!allowedTypes.includes(newType) || String(payload.jenis_program || '') !== program ||
+              String(payload.periode || '') !== (newType.startsWith('UTS') ? 'UTS' : 'UAS')) {
+            return err('Kategori, program, dan periode ujian tidak konsisten.');
+          }
         }
         if (!isAdminUser_(profile)) {
           const allowed = authorizeStudentPayload_(payload, profile);
