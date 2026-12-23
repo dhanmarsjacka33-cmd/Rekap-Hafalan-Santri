@@ -1924,6 +1924,10 @@ function routeApi(action, payload, sessionToken) {
             details = 'Jumlah impor: ' + (Array.isArray(payload) ? payload.length : 0);
           } else if (action === 'mutateSantriBulk') {
             details = 'Jumlah mutasi: ' + ((payload && payload.items) || []).length;
+          } else if (action === 'createHalaqah' || action === 'updateHalaqah') {
+            details = String(payload.nama || payload.oldNama || '') +
+              (payload.guru ? ' · pengampu ' + String(payload.guru) : '') +
+              ' · program ' + String(payload.jenis_program || 'Belum ditentukan');
           } else {
             details = String(payload.nama || payload.oldNama || '') +
               (payload.guru ? ' · ' + String(payload.guru) : '');
