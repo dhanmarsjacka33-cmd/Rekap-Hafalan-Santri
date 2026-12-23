@@ -637,6 +637,7 @@ function syncHalaqahName(oldName, newName) {
 // ============================================================
 function getData() {
   try {
+    ensureAllSheets();
     const sheet = getDbSheet();
     if (!sheet) return [];
     const data = sheet.getDataRange().getValues();
