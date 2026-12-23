@@ -168,6 +168,39 @@ function resolveHalaqahByIdOrName_(data) {
   };
 }
 
+function backupSheetBeforeSchemaChange_(sheet, label, requiredHeaders) {
+  if (!sheet || sheet.getLastRow() <= 1) return null;
+  const lastColumn = Math.max(sheet.getLastColumn(), 1);
+  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0]
+    .map(value => String(value || '').trim().toLocaleLowerCase('id'));
+  const missing = (requiredHeaders || []).filter(name =>
+    !headers.includes(String(name || '').trim().toLocaleLowerCase('id'))
+  );
+  if (!missing.length) return null;
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss');
+  const baseName = ('Backup_Akademik_' + label + '_' + timestamp).slice(0, 95);
+  let backupName = baseName;
+  let suffix = 1;
+  while (ss.getSheetByName(backupName)) {
+    backupName = (baseName.slice(0, 90) + '_' + suffix++).slice(0, 99);
+  }
+
+  // Snapshot lengkap dibuat sebelum penambahan header apa pun.
+  const backup = sheet.copyTo(ss);
+  backup.setName(backupName);
+
+  let report = ss.getSheetByName('Laporan_Migrasi_Akademik');
+  if (!report) {
+    report = ss.insertSheet('Laporan_Migrasi_Akademik');
+    report.appendRow(['Waktu', 'Sheet Asal', 'Sheet Cadangan', 'Kolom Ditambahkan', 'Status']);
+    report.setFrozenRows(1);
+  }
+  report.appendRow([new Date(), sheet.getName(), backupName, missing.join(', '), 'Cadangan dibuat sebelum migrasi skema']);
+  return backupName;
+}
+
 function ensureAllSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let db = ss.getSheetByName(SHEET_NAME);
@@ -178,6 +211,11 @@ function ensureAllSheets() {
   if (!mh) { mh = ss.insertSheet(SH_MASTER_HALAQAH); mh.appendRow(H_MASTER_HALAQAH); mh.setFrozenRows(1); }
   let mk = ss.getSheetByName(SH_MASTER_KELAS);
   if (!mk) { mk = ss.insertSheet(SH_MASTER_KELAS); mk.appendRow(H_MASTER_KELAS); mk.setFrozenRows(1); }
+  // Backup data aktif terlebih dahulu jika skema akan berubah.
+  backupSheetBeforeSchemaChange_(db, 'Database', ACTIVITY_EXTRA_HEADERS);
+  backupSheetBeforeSchemaChange_(ms, 'Master_Santri', ['Halaqah ID']);
+  backupSheetBeforeSchemaChange_(mh, 'Master_Halaqah', ['Jenis Program']);
+
   // Migrasi skema bersifat aditif: kolom lama tidak dipindah atau dihapus.
   ensureHeaders_(db, ACTIVITY_EXTRA_HEADERS);
   ensureHeaders_(ms, ['Halaqah ID']);
