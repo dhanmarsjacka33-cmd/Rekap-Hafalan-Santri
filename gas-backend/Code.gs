@@ -547,7 +547,7 @@ function getData() {
       nama_santri: String(row[1] || ''), kelas: String(row[2] || ''), halaqah: String(row[3] || ''),
       tanggal: row[4] instanceof Date ? row[4].toISOString() : String(row[4] || ''),
       juz: String(row[5] || ''), surah: String(row[6] || ''), ayat: String(row[7] || ''),
-      jumlah_baris: Number(row[8]) || 0, status: String(row[9] || ''),
+      jumlah_baris: row[8] === '' || row[8] == null ? '' : (Number(row[8]) || 0), status: String(row[9] || ''),
       evaluasi: String(row[10] || ''), tipe: String(row[11] || ''), kehadiran: String(row[12] || '')
     }));
   } catch (e) { Logger.log('getData: ' + e); return []; }
@@ -564,7 +564,7 @@ function createRecord(data) {
     const row = Array(headers.length).fill('');
     [id, data.nama_santri || '', data.kelas || '', data.halaqah || '',
       data.tanggal || new Date().toISOString(), data.juz || '', data.surah || '',
-      data.ayat || '', data.jumlah_baris || 0, data.status || '',
+      data.ayat || '', data.jumlah_baris === '' || data.jumlah_baris == null ? '' : (Number(data.jumlah_baris) || 0), data.status || '',
       data.evaluasi || '', data.tipe || '', data.kehadiran || ''].forEach((value, index) => { row[index] = value; });
     const idIdx = headerIndex_(headers, 'Santri ID');
     const hallIdIdx = headerIndex_(headers, 'Halaqah ID');
