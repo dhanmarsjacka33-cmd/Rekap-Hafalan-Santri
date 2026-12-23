@@ -2992,7 +2992,26 @@ if (byId("print-rapor-massal-btn")) {
 }
 
 
-if (byId("print-rekap-btn")) byId("print-rekap-btn").addEventListener("click", () => { const listHtml = byId("rekap-grid-list").innerHTML; if (!listHtml || byId("rekap-grid-list").children.length === 0) return alert("Tabel kosong."); const bln = byId("rekap-bulan-input").value; const h = byId("rekap-halaqah").value || "Semua Halaqah"; const k = byId("rekap-kelas").value || "Semua Kelas"; const printWin = window.open('', '_blank'); printWin.document.write(`<!DOCTYPE html><html><head><title>Rekap Bulanan</title><style>@page{size:A4 portrait;margin:15mm}body{font-family:Arial,sans-serif;color:#333;margin:0;padding:0}.header{text-align:center;border-bottom:2px solid #1f6f54;padding-bottom:10px;margin-bottom:20px}.header h1{font-size:20px;margin:0;color:#1f6f54;text-transform:uppercase}.header p{font-size:13px;margin:5px 0 0 0;color:#555}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #ddd;padding:8px 6px;text-align:center}th{background-color:#f7f5f0;color:#1f6f54;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact}td:nth-child(2){text-align:left;font-weight:bold}tr:nth-child(even){background-color:#fcfaf5;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body><div class="header"><h1>Rekap Kehadiran & Hafalan Bulanan</h1><p>Periode: <strong>${bln}</strong> | Halaqah: <strong>${h}</strong> | Kelas: <strong>${k}</strong></p></div><table><thead><tr><th>No</th><th>Nama Santri</th><th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alfa</th><th>Sabaq</th><th>Sabqi</th><th>Manzil</th></tr></thead><tbody>${listHtml}</tbody></table><script>window.onload=function(){setTimeout(()=>{window.print()},400)}<\/script></body></html>`); printWin.document.close(); });
+if (byId("print-rekap-btn")) byId("print-rekap-btn").addEventListener("click", () => {
+  const sourceList = byId("rekap-grid-list");
+  if (!sourceList || sourceList.children.length === 0) return alert("Tabel kosong.");
+  const programFilter = byId("f-program") ? byId("f-program").value : "";
+  const printList = sourceList.cloneNode(true);
+  if (programFilter === "Tahsin") {
+    printList.querySelectorAll(".rekap-program-tahfidz-only").forEach(cell => cell.remove());
+  }
+  const listHtml = printList.innerHTML;
+  const bln = byId("rekap-bulan-input").value;
+  const h = byId("rekap-halaqah").value || "Semua Halaqah";
+  const k = byId("rekap-kelas").value || "Semua Kelas";
+  const firstMetric = programFilter === "Tahsin" ? "Catatan Iqra" :
+    programFilter === "Tahfidz" ? "Sabaq" : "Sabaq / Catatan Iqra";
+  const extraMetrics = programFilter === "Tahsin" ? "" : "<th>Sabqi</th><th>Manzil</th>";
+  const printWin = window.open('', '_blank');
+  if (!printWin) return alert("Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.");
+  printWin.document.write(`<!DOCTYPE html><html><head><title>Rekap Bulanan</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Arial,sans-serif;color:#333;margin:0;padding:0}.header{text-align:center;border-bottom:2px solid #1f6f54;padding-bottom:10px;margin-bottom:20px}.header h1{font-size:20px;margin:0;color:#1f6f54;text-transform:uppercase}.header p{font-size:12px;margin:5px 0 0 0;color:#555}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #ddd;padding:6px 5px;text-align:center}th{background-color:#f7f5f0;color:#1f6f54;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact}td:nth-child(2){text-align:left;font-weight:bold}tr:nth-child(even){background-color:#fcfaf5;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body><div class="header"><h1>Rekap Kehadiran & Hafalan Bulanan</h1><p>Periode: <strong>${bln}</strong> | Halaqah: <strong>${h}</strong> | Kelas: <strong>${k}</strong></p></div><table><thead><tr><th>No</th><th>Nama Santri</th><th>Program</th><th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alfa</th><th>${firstMetric}</th>${extraMetrics}</tr></thead><tbody>${listHtml}</tbody></table><script>window.onload=function(){setTimeout(()=>{window.print()},400)}<\\/script></body></html>`);
+  printWin.document.close();
+});
 if (byId("print-leaderboard-btn")) byId("print-leaderboard-btn").addEventListener("click", () => { 
   if (currentLeaderboardData.length === 0) return alert("Tidak ada data."); 
   if (activeLeaderboardTab === "wanted") {
