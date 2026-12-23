@@ -1674,10 +1674,24 @@ function getDataForProfile_(profile, masterData, allowedHalls) {
   const allowedIds = new Set((md.santri || [])
     .filter(s => authorizedHalls.has(authNorm_(s.halaqah)))
     .map(s => String(s.id)));
-  return records.filter(r =>
-    (r.santri_id && allowedIds.has(String(r.santri_id))) ||
-    (!r.santri_id && authorizedHalls.has(authNorm_(r.halaqah)))
-  );
+  const allowedHallIds = new Set((md.halaqah || [])
+    .map(h => String(h.id || '').trim()).filter(Boolean));
+
+  // Prefer the Halaqah snapshot on each historical transaction. A student
+  // who has moved must not have the origin-Halaqah activity hidden from a
+  // teacher who is still authorized for that origin Halaqah.
+  return records.filter(r => {
+    const snapshotHallId = String(r.halaqah_id || '').trim();
+    const snapshotHallName = authNorm_(r.halaqah);
+    if (snapshotHallId && allowedHallIds.has(snapshotHallId)) return true;
+    if (snapshotHallName && authorizedHalls.has(snapshotHallName)) return true;
+
+    // Old rows without a Hall snapshot fall back to the student's current
+    // authorized assignment. Rows with an explicit but unauthorized Hall
+    // snapshot are never opened merely through the current student assignment.
+    return !snapshotHallId && !snapshotHallName &&
+      !!r.santri_id && allowedIds.has(String(r.santri_id));
+  });
 }
 
 function getMasterDataForProfile_(profile, allowedHalls) {
