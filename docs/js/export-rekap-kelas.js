@@ -7,7 +7,8 @@
   const examTypes = [
     { key: "uts tahfidz" },
     { key: "uas tahfidz" },
-    { key: "ujian tahsin/iqra" }
+    { key: "uts tahsin/iqra" },
+    { key: "uas tahsin/iqra" }
   ];
 
   const categoryOf = (evaluation) => {
@@ -55,40 +56,31 @@
   };
 
   function examTypeOf(record) {
-    // Label jenis ujian dapat tersimpan pada kolom yang berbeda pada catatan lama.
+    // Klasifikasi membutuhkan label eksplisit; data generik Tahsin/Iqra tetap ambigu.
     const labels = [
-      record?.surah,
-      record?.jenis_ujian,
-      record?.tipe_ujian,
-      record?.exam_type,
-      record?.examType,
-      record?.jenis,
-      record?.nama_ujian
+      record?.surah, record?.jenis_ujian, record?.tipe_ujian,
+      record?.exam_type, record?.examType, record?.jenis, record?.nama_ujian
     ].map(normalizeLabel).filter(Boolean);
-
-    const evaluation = String(record?.evaluasi || "").trim();
-    const evaluationPrefix = evaluation.split("|")[0].trim();
-    if (/^\s*(?:\[(?:uts|pts|uas|pas)\b[^\]]*\]|(?:uts|pts|uas|pas)\b|ujian (?:tengah|akhir) semester|penilaian (?:tengah|akhir) semester)/i.test(evaluationPrefix)) {
-      labels.push(normalizeLabel(evaluationPrefix));
+    const prefix = String(record?.evaluasi || "").split("|")[0].trim();
+    if (prefix && /^(?:\[?(?:uts|pts|uas|pas)\b|ujian |penilaian )/i.test(prefix)) {
+      labels.push(normalizeLabel(prefix));
     }
-
-    const hasUTS = labels.some((label) =>
+    const hasTahsin = labels.some(label => label.includes("tahsin") || label.includes("iqra"));
+    const hasUTS = labels.some(label =>
       /\b(uts|pts|midterm)\b/.test(label) ||
       label.includes("ujian tengah semester") ||
       label.includes("penilaian tengah semester")
     );
-    if (hasUTS) return "uts tahfidz";
-
-    const hasUAS = labels.some((label) =>
+    const hasUAS = labels.some(label =>
       /\b(uas|pas|final)\b/.test(label) ||
       label.includes("ujian akhir semester") ||
       label.includes("penilaian akhir semester")
     );
+    if (hasTahsin && hasUTS) return "uts tahsin/iqra";
+    if (hasTahsin && hasUAS) return "uas tahsin/iqra";
+    if (hasTahsin) return "ujian tahsin/iqra";
+    if (hasUTS) return "uts tahfidz";
     if (hasUAS) return "uas tahfidz";
-
-    if (labels.some((label) => label.includes("tahsin") || label.includes("iqra"))) {
-      return "ujian tahsin/iqra";
-    }
     return "";
   }
 
@@ -376,6 +368,19 @@
       const pts = ptsRange(allHistory, history, latestExams.get("uts tahfidz"));
       const pas = assessmentRange(allHistory, history, latestExams.get("uas tahfidz"));
 
+      const legacyExams = matchingExamRecords
+        .filter(record => examTypeOf(record) === "ujian tahsin/iqra")
+        .map(record => ({
+          label: examRecordLabel(record),
+          date: dateLabel(record.tanggal),
+          score: examScoreOf(record),
+          predicate: displayValue(record.status),
+          notes: String(record.evaluasi || ""),
+          gradeStatus: displayValue(record.status_penilaian || (examScoreOf(record) === "-" ? "Belum Dinilai" : "Sudah Dinilai")),
+          year: displayValue(record.tahun_ajaran),
+          semester: displayValue(record.semester)
+        }));
+
       const exams = {};
       examTypes.forEach((exam) => {
         const record = latestExams.get(exam.key) || null;
@@ -385,6 +390,9 @@
           date: record ? dateLabel(record.tanggal) : "-",
           score: record ? examScoreOf(record) : "-",
           predicate: record ? displayValue(record.status) : "-",
+          gradeStatus: record ? displayValue(record.status_penilaian || (examScoreOf(record) === "-" ? "Belum Dinilai" : "Sudah Dinilai")) : "-",
+          year: record ? displayValue(record.tahun_ajaran) : "-",
+          semester: record ? displayValue(record.semester) : "-",
           kelancaran: record ? displayValue(record.juz) : "-",
           tajwid: record ? displayValue(record.jumlah_baris) : "-",
           fashahah: record && fashahahMatch ? fashahahMatch[1].replace(",", ".") : "-",
@@ -407,7 +415,8 @@
         pas,
         exams,
         examRecordCount: matchingExamRecords.length,
-        examLabels: [...new Set(matchingExamRecords.map(examRecordLabel))].join(" | ")
+        examLabels: [...new Set(matchingExamRecords.map(examRecordLabel))].join(" | "),
+        legacyExams
       };
     });
 
@@ -468,8 +477,8 @@
       const topHeader = Array(19).fill(null);
       topHeader[0] = "No";
       topHeader[1] = "Nama Santri";
-      topHeader[2] = "PTS";
-      topHeader[10] = "PAS";
+      topHeader[2] = "PTS Tahfidz";
+      topHeader[10] = "PAS Tahfidz";
       topHeader[18] = "Nilai Sikap";
 
       const middleHeader = Array(19).fill(null);
@@ -575,68 +584,112 @@
         margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
       };
 
-      // Sheet tambahan agar nilai Ujian Tahsin/Iqra tetap ikut diekspor
-      // tanpa mengubah susunan kolom utama PTS/PAS yang telah disetujui.
-      const tahsinSheet = workbook.addWorksheet("Ujian Tahsin-Iqra", {
+      // Sheet terpisah untuk nilai UTS dan UAS Tahsin/Iqra.
+      const createTahsinSheet = (sheetName, examKey) => {
+        const examSheet = workbook.addWorksheet(sheetName, {
+          views: [{ state: "frozen", ySplit: 1 }]
+        });
+        const headers = [
+          "No", "Nama Santri", "Kelas", "Halaqah", "Tanggal Ujian",
+          "Tahun Ajaran", "Semester", "Nilai", "Predikat", "Status Penilaian",
+          "Kelancaran", "Tajwid", "Fashahah", "Catatan"
+        ];
+        const header = examSheet.addRow(headers);
+        header.height = 30;
+        header.eachCell((cell) => {
+          cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F6F54" } };
+          cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+          cell.border = border;
+        });
+        [6, 28, 12, 20, 16, 15, 12, 10, 18, 18, 13, 10, 11, 34].forEach((width, index) => {
+          examSheet.getColumn(index + 1).width = width;
+        });
+        let count = 0;
+        result.rows.forEach(row => {
+          const exam = row.exams[examKey];
+          if (!exam) return;
+          count++;
+          const dataRow = examSheet.addRow([
+            count, row.nama, row.kelas, row.halaqah, exam.date,
+            exam.year, exam.semester, excelValue(exam.score), exam.predicate,
+            exam.gradeStatus, excelValue(exam.kelancaran), excelValue(exam.tajwid),
+            excelValue(exam.fashahah), exam.notes
+          ]);
+          dataRow.height = 24;
+          dataRow.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
+            cell.border = border;
+            cell.alignment = {
+              horizontal: [2, 14].includes(columnNumber) ? "left" : "center",
+              vertical: "middle", wrapText: true
+            };
+            if (count % 2 === 0) {
+              cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAF8" } };
+            }
+          });
+        });
+        if (!count) {
+          const emptyRow = examSheet.addRow(["Belum ada nilai pada filter ini."]);
+          examSheet.mergeCells("A2:N2");
+          emptyRow.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
+        }
+        examSheet.pageSetup = {
+          paperSize: examSheet.PAPER_SIZE_A4,
+          orientation: "landscape",
+          fitToPage: true,
+          fitToWidth: 1,
+          fitToHeight: 0
+        };
+      };
+      createTahsinSheet("UTS Tahsin-Iqra", "uts tahsin/iqra");
+      createTahsinSheet("UAS Tahsin-Iqra", "uas tahsin/iqra");
+
+      // Arsip generik tetap disajikan tanpa menebak periode ujian.
+      const legacySheet = workbook.addWorksheet("Verifikasi Ujian Lama", {
         views: [{ state: "frozen", ySplit: 1 }]
       });
-      const tahsinHeaders = [
-        "No", "Nama Santri", "Kelas", "Halaqah", "Tanggal Ujian",
-        "Nilai", "Predikat", "Kelancaran", "Tajwid", "Fashahah", "Catatan"
-      ];
-      const tahsinHeader = tahsinSheet.addRow(tahsinHeaders);
-      tahsinHeader.height = 28;
-      tahsinHeader.eachCell((cell) => {
+      const legacyHeader = legacySheet.addRow([
+        "No", "Nama Santri", "Kelas", "Halaqah", "Label Ujian Lama",
+        "Tanggal", "Nilai", "Predikat", "Status Penilaian", "Tahun Ajaran", "Semester", "Catatan"
+      ]);
+      legacyHeader.height = 30;
+      legacyHeader.eachCell(cell => {
         cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
-        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F6F54" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF92400E" } };
         cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
         cell.border = border;
       });
-      [6, 28, 12, 20, 16, 10, 18, 13, 10, 11, 34].forEach((width, index) => {
-        tahsinSheet.getColumn(index + 1).width = width;
+      [6, 28, 12, 20, 30, 16, 10, 18, 18, 15, 12, 40].forEach((width, index) => {
+        legacySheet.getColumn(index + 1).width = width;
       });
-
-      let tahsinRowCount = 0;
-      result.rows.forEach((row) => {
-        const exam = row.exams["ujian tahsin/iqra"];
-        if (!exam || exam.score === "-") return;
-        tahsinRowCount++;
-        const dataRow = tahsinSheet.addRow([
-          tahsinRowCount, row.nama, row.kelas, row.halaqah, exam.date,
-          excelValue(exam.score), exam.predicate, excelValue(exam.kelancaran),
-          excelValue(exam.tajwid), excelValue(exam.fashahah), exam.notes
+      let legacyCount = 0;
+      result.rows.forEach(row => (row.legacyExams || []).forEach(exam => {
+        legacyCount++;
+        const dataRow = legacySheet.addRow([
+          legacyCount, row.nama, row.kelas, row.halaqah, exam.label, exam.date,
+          excelValue(exam.score), exam.predicate, exam.gradeStatus,
+          exam.year, exam.semester, exam.notes
         ]);
-        dataRow.height = 22;
+        dataRow.height = 24;
         dataRow.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
           cell.border = border;
-          cell.alignment = {
-            horizontal: columnNumber === 2 || columnNumber === 11 ? "left" : "center",
-            vertical: "middle",
-            wrapText: true
-          };
-          if (tahsinRowCount % 2 === 0) {
-            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAF8" } };
+          cell.alignment = { horizontal: [2, 5, 12].includes(columnNumber) ? "left" : "center", vertical: "middle", wrapText: true };
+          if (legacyCount % 2 === 0) {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF9ED" } };
           }
         });
-        [6, 8, 9, 10].forEach((columnNumber) => {
-          const cell = dataRow.getCell(columnNumber);
-          if (typeof cell.value === "number") cell.numFmt = "0";
-        });
-      });
-
-      if (!tahsinRowCount) {
-        const emptyRow = tahsinSheet.addRow(["Belum ada data Ujian Tahsin/Iqra untuk filter ini."]);
-        tahsinSheet.mergeCells("A2:K2");
+      }));
+      if (!legacyCount) {
+        const emptyRow = legacySheet.addRow(["Tidak ada ujian generik yang perlu diverifikasi."]);
+        legacySheet.mergeCells("A2:L2");
         emptyRow.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
-        emptyRow.getCell(1).font = { italic: true, color: { argb: "FF78716C" } };
       }
-      tahsinSheet.pageSetup = {
-        paperSize: tahsinSheet.PAPER_SIZE_A4,
+      legacySheet.pageSetup = {
+        paperSize: legacySheet.PAPER_SIZE_A4,
         orientation: "landscape",
         fitToPage: true,
         fitToWidth: 1,
-        fitToHeight: 0,
-        margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 }
+        fitToHeight: 0
       };
 
       // Batas Hafalan menampilkan seluruh riwayat sejak input pertama
