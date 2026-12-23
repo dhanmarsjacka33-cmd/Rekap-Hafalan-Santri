@@ -351,6 +351,22 @@ if (lastSetoran) {
   juzSel.dispatchEvent(new Event('change'));
 }
 
+// Program Halaqah menjadi acuan modul input cepat.
+const studentProgram = typeof window.getHalaqahProgram === 'function'
+  ? window.getHalaqahProgram(student)
+  : String(student.jenis_program || '');
+if (studentProgram === 'Tahsin' || studentProgram === 'Tahfidz') {
+  const requiredType = studentProgram === 'Tahsin' ? 'Iqra' : 'Al-Quran';
+  if (tipeSel.value !== requiredType) {
+    tipeSel.value = requiredType;
+    tipeSel.dispatchEvent(new Event('change'));
+  }
+  // Hindari salah input ke modul lain pada Halaqah yang programnya telah ditetapkan.
+  tipeSel.disabled = true;
+} else {
+  tipeSel.disabled = false;
+}
+
 card.querySelector('.btn-simpan').addEventListener('click', async event => {
   const button = event.currentTarget;
   const tipe = tipeSel.value;
@@ -386,6 +402,8 @@ card.querySelector('.btn-simpan').addEventListener('click', async event => {
 
   const payload = {
     santri_id: student.id,
+    halaqah_id: student.halaqah_id || '',
+    jenis_program: studentProgram || '',
     nama_santri: student.nama,
     kelas: student.kelas,
     halaqah: student.halaqah,
@@ -408,6 +426,8 @@ card.querySelector('.btn-simpan').addEventListener('click', async event => {
     const savedRecord = {
       ...payload,
       santri_id: result.santri_id || student.id,
+      halaqah_id: result.halaqah_id || payload.halaqah_id,
+      jenis_program: result.jenis_program || payload.jenis_program,
       __backendId: result.id,
       tanggal: getIsoForDate(targetDate)
     };
