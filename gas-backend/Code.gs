@@ -746,7 +746,12 @@ function createRecord(data) {
     } else {
       resolvedStudentId = resolveMasterSantriIdByName_(data.nama_santri);
     }
-    const hall = resolveHalaqahForSantri_(resolvedStudentId, { halaqah_id: data.halaqah_id, halaqah: data.halaqah });
+    // Catatan mutasi menyimpan Halaqah asal sebagai snapshot peristiwa,
+    // sedangkan setoran/ujian/presensi memakai Halaqah aktif milik santri.
+    const isHalaqahMove = String(data.tipe || '').trim() === 'mutasi_tahfidz';
+    const hall = isHalaqahMove
+      ? resolveHalaqahByIdOrName_({ halaqah_id: data.halaqah_id, halaqah: data.halaqah })
+      : resolveHalaqahForSantri_(resolvedStudentId, { halaqah_id: data.halaqah_id, halaqah: data.halaqah });
 
     if (String(data.tipe || '').trim() === 'ujian_semester') {
       const examType = String(data.surah || '').trim();
