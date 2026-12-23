@@ -1099,7 +1099,9 @@
 
     const examLabel = (row, key) => {
       const value = row.exams[key];
-      return value.score === "-" ? "-" : value.score + " (" + value.predicate + ")";
+      if (!value) return "—";
+      if (value.gradeStatus && value.gradeStatus !== "Sudah Dinilai") return value.gradeStatus;
+      return value.score === "-" ? "—" : value.score + " (" + value.predicate + ")";
     };
 
     const body = result.rows.map((row) =>
@@ -1112,7 +1114,9 @@
         "<td>" + row.totalPages + "</td>" +
         "<td>" + htmlEscape(examLabel(row, "uts tahfidz")) + "</td>" +
         "<td>" + htmlEscape(examLabel(row, "uas tahfidz")) + "</td>" +
-        "<td>" + htmlEscape(examLabel(row, "ujian tahsin/iqra")) + "</td>" +
+        "<td>" + htmlEscape(examLabel(row, "uts tahsin/iqra")) + "</td>" +
+        "<td>" + htmlEscape(examLabel(row, "uas tahsin/iqra")) + "</td>" +
+        "<td>" + String((row.legacyExams || []).length) + "</td>" +
       "</tr>"
     ).join("");
 
@@ -1147,7 +1151,9 @@
       "<th style='width:3%'>No</th><th style='width:16%'>Nama Santri</th>" +
       "<th>Hafalan Awal<br>(Juz/Surat/Ayat)</th><th>Hafalan Terakhir<br>(Juz/Surat/Ayat)</th>" +
       "<th style='width:6%'>Baris</th><th style='width:7%'>Halaman</th>" +
-      "<th style='width:9%'>UTS</th><th style='width:9%'>UAS</th><th style='width:10%'>Tahsin/Iqra</th>" +
+      "<th style='width:8%'>UTS Tahfidz</th><th style='width:8%'>UAS Tahfidz</th>" +
+      "<th style='width:9%'>UTS Tahsin/Iqra</th><th style='width:9%'>UAS Tahsin/Iqra</th>" +
+      "<th style='width:6%'>Ujian lama perlu verifikasi</th>" +
       "</tr></thead><tbody>" + body + "</tbody></table>" +
       "<p class='note'>Jumlah halaman dibulatkan ke atas: 15 baris = 1 halaman. PTS/PAS memakai catatan ujian terbaru yang sesuai; lembar Excel tambahan memuat rincian nilai Tahsin/Iqra.</p>" +
       "<script>window.onload=function(){setTimeout(function(){window.print();},300)};<\/script>" +
