@@ -677,9 +677,9 @@
     const currentWrap = $("laporan-hafalan-wrap");
     if (!studentSelect || !targetWrap || !currentWrap) return;
 
-    const selectedName = String(studentSelect.value || "");
+    const selectedStudentId = String(studentSelect.value || "").trim();
     const matches = (window.masterSantri || []).filter(student =>
-      String(student.nama || "") === selectedName &&
+      String(student.id || "").trim() === selectedStudentId &&
       String(student.status || "Aktif") === "Aktif"
     );
     const student = matches.length === 1 ? matches[0] : null;
@@ -698,7 +698,7 @@
       if (anchor) anchor.appendChild(note);
     }
     if (note) {
-      note.textContent = !selectedName
+      note.textContent = !selectedStudentId
         ? "Pilih santri untuk menyesuaikan parameter rapor dengan program Halaqah."
         : !student
           ? "Nama santri belum dapat dicocokkan secara unik. Periksa Master Santri."
