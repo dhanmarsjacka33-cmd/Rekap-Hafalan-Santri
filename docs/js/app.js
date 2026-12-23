@@ -847,6 +847,7 @@ function populateLaporanSiswa() {
 function resetStudentFilters_() {
   if (byId('f-search')) byId('f-search').value = '';
   if (byId('search-input-cepat')) byId('search-input-cepat').value = '';
+  if (byId('f-program')) byId('f-program').value = '';
   if (byId('f-halaqah')) byId('f-halaqah').value = '';
   if (byId('f-kelas')) byId('f-kelas').value = '';
   window.dispatchEvent(new Event('rhs:filters-reset'));
@@ -863,8 +864,14 @@ if (byId('reset-student-filters-mobile')) byId('reset-student-filters-mobile').a
 function filteredStudents() { 
   const h = byId("f-halaqah").value; 
   const k = byId("f-kelas").value; 
+  const p = byId("f-program") ? byId("f-program").value : "";
   const q = byId("f-search").value.toLowerCase().trim(); 
-  let list = studentList().filter(s => (!h || getHalaqahName(s) === h) && (!k || s.kelas === k) && (!q || s.nama.toLowerCase().includes(q)));
+  const programOf = student => typeof window.getHalaqahProgram === "function" ? window.getHalaqahProgram(student) : String(student.jenis_program || "");
+  let list = studentList().filter(s => {
+    const program = programOf(s);
+    const programMatch = !p || (p === "Belum ditentukan" ? !program : program === p);
+    return programMatch && (!h || getHalaqahName(s) === h) && (!k || s.kelas === k) && (!q || s.nama.toLowerCase().includes(q));
+  });
   if (window.currentUser && window.currentUser.role === 'Guru') {
       const allowedHalls = new Set(halaqahList().map(h => normalizeStudentKey(h.nama)));
       list = list.filter(s => allowedHalls.has(normalizeStudentKey(s.halaqah)));
@@ -2760,6 +2767,7 @@ if (byId("f-search")) {
     }, 100);
   });
 }
+if (byId("f-program")) byId("f-program").addEventListener("change", () => { renderRoster(); renderStats(); if(window.renderInputCepat) renderInputCepat(); });
 if (byId("f-halaqah")) byId("f-halaqah").addEventListener("change", () => { populateClassFilters(); renderRoster(); renderStats(); if(window.renderInputCepat) renderInputCepat(); });
 if (byId("f-kelas")) byId("f-kelas").addEventListener("change", () => { renderRoster(); renderStats(); if(window.renderInputCepat) renderInputCepat(); });
 
