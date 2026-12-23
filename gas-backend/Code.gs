@@ -28,6 +28,7 @@ const SH_MASTER_KELAS = 'Master_Kelas';
 const H_MASTER_SANTRI = ['ID','Nama','Kelas','Halaqah','Foto','Status','Sumber','Catatan'];
 const H_MASTER_KELAS = ['ID','Nama'];
 const H_MASTER_HALAQAH = ['ID','Nama','Guru','Status','Sumber'];
+const ACTIVITY_EXTRA_HEADERS = ['Santri ID','Halaqah ID','Jenis Program','Tahun Ajaran','Semester','Periode','Status Penilaian'];
 const SH_USERS = 'Users';
 const SH_AUDIT_LOG = 'Audit Log';
 const SH_TEACHER_ACCESS = 'Teacher_Access';
@@ -107,6 +108,66 @@ function wrap(r) {
 // ============================================================
 // SHEET INIT
 // ============================================================
+function ensureHeaders_(sheet, requiredHeaders) {
+  if (!sheet) throw new Error('Sheet tidak tersedia untuk migrasi header.');
+  const lastColumn = Math.max(sheet.getLastColumn(), 1);
+  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0].map(v => String(v || '').trim());
+  let changed = false;
+  requiredHeaders.forEach(name => {
+    const key = String(name || '').trim().toLocaleLowerCase('id');
+    if (!key || headers.some(existing => String(existing || '').trim().toLocaleLowerCase('id') === key)) return;
+    headers.push(name);
+    changed = true;
+  });
+  if (changed) sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  if (sheet.getFrozenRows() < 1) sheet.setFrozenRows(1);
+}
+
+function headerIndex_(headers, name) {
+  const target = String(name || '').trim().toLocaleLowerCase('id');
+  return (headers || []).findIndex(value => String(value || '').trim().toLocaleLowerCase('id') === target);
+}
+
+function appendByHeaders_(sheet, valuesByHeader) {
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const row = Array(headers.length).fill('');
+  Object.keys(valuesByHeader || {}).forEach(key => {
+    const idx = headerIndex_(headers, key);
+    if (idx >= 0) row[idx] = valuesByHeader[key];
+  });
+  sheet.appendRow(row);
+}
+
+function setByHeader_(sheet, rowNumber, name, value) {
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const idx = headerIndex_(headers, name);
+  if (idx >= 0) sheet.getRange(rowNumber, idx + 1).setValue(value);
+  return idx >= 0;
+}
+
+function resolveHalaqahByIdOrName_(data) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_HALAQAH);
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const idIdx = headerIndex_(headers, 'ID');
+  const nameIdx = headerIndex_(headers, 'Nama');
+  const programIdx = headerIndex_(headers, 'Jenis Program');
+  const requestedId = String(data && data.halaqah_id || '').trim();
+  const requestedName = String(data && data.halaqah || '').trim();
+  let matches = values.slice(1).filter(row => {
+    if (requestedId && idIdx >= 0) return String(row[idIdx] || '').trim() === requestedId;
+    return requestedName && nameIdx >= 0 && String(row[nameIdx] || '').trim().toLocaleLowerCase('id') === requestedName.toLocaleLowerCase('id');
+  });
+  if (matches.length !== 1) return null;
+  const row = matches[0];
+  return {
+    id: idIdx >= 0 ? String(row[idIdx] || '') : '',
+    nama: nameIdx >= 0 ? String(row[nameIdx] || '') : '',
+    jenis_program: programIdx >= 0 ? String(row[programIdx] || '') : ''
+  };
+}
+
 function ensureAllSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let db = ss.getSheetByName(SHEET_NAME);
@@ -117,6 +178,10 @@ function ensureAllSheets() {
   if (!mh) { mh = ss.insertSheet(SH_MASTER_HALAQAH); mh.appendRow(H_MASTER_HALAQAH); mh.setFrozenRows(1); }
   let mk = ss.getSheetByName(SH_MASTER_KELAS);
   if (!mk) { mk = ss.insertSheet(SH_MASTER_KELAS); mk.appendRow(H_MASTER_KELAS); mk.setFrozenRows(1); }
+  // Migrasi skema bersifat aditif: kolom lama tidak dipindah atau dihapus.
+  ensureHeaders_(db, ACTIVITY_EXTRA_HEADERS);
+  ensureHeaders_(ms, ['Halaqah ID']);
+  ensureHeaders_(mh, ['Jenis Program']);
 }
 
 function getDbSheet() {
@@ -134,16 +199,35 @@ function getMasterData() {
     const hRows = ss.getSheetByName(SH_MASTER_HALAQAH).getDataRange().getValues();
     const kRows = ss.getSheetByName(SH_MASTER_KELAS).getDataRange().getValues();
 
-    const santri = sRows.slice(1).filter(r => r[0]).map(r => ({
-      id: String(r[0] || ''), nama: String(r[1] || ''), kelas: String(r[2] || ''),
-      halaqah: String(r[3] || ''), foto: String(r[4] || ''),
-      status: String(r[5] || ''), sumber: String(r[6] || ''), catatan: String(r[7] || '')
+    const hHeaders = hRows[0] || [];
+    const sHeaders = sRows[0] || [];
+    const hIdx = { id: headerIndex_(hHeaders, 'ID'), nama: headerIndex_(hHeaders, 'Nama'), guru: headerIndex_(hHeaders, 'Guru'), status: headerIndex_(hHeaders, 'Status'), sumber: headerIndex_(hHeaders, 'Sumber'), program: headerIndex_(hHeaders, 'Jenis Program') };
+    const sIdx = { id: headerIndex_(sHeaders, 'ID'), nama: headerIndex_(sHeaders, 'Nama'), kelas: headerIndex_(sHeaders, 'Kelas'), halaqah: headerIndex_(sHeaders, 'Halaqah'), foto: headerIndex_(sHeaders, 'Foto'), status: headerIndex_(sHeaders, 'Status'), sumber: headerIndex_(sHeaders, 'Sumber'), catatan: headerIndex_(sHeaders, 'Catatan'), halaqahId: headerIndex_(sHeaders, 'Halaqah ID') };
+    const halaqah = hRows.slice(1).filter(r => hIdx.id >= 0 && r[hIdx.id]).map(r => ({
+      id: String(r[hIdx.id] || ''), nama: String(r[hIdx.nama] || ''), guru: String(r[hIdx.guru] || ''),
+      status: String(r[hIdx.status] || 'Aktif'), sumber: String(r[hIdx.sumber] || ''),
+      jenis_program: String(hIdx.program >= 0 ? r[hIdx.program] || '' : '')
     }));
-
-    const halaqah = hRows.slice(1).filter(r => r[0]).map(r => ({
-      id: String(r[0] || ''), nama: String(r[1] || ''), guru: String(r[2] || ''),
-      status: String(r[3] || 'Aktif'), sumber: String(r[4] || '')
-    }));
+    const hallById = new Map(halaqah.map(h => [String(h.id), h]));
+    const hallByName = new Map();
+    halaqah.forEach(h => {
+      const key = String(h.nama || '').trim().toLocaleLowerCase('id');
+      if (!hallByName.has(key)) hallByName.set(key, []);
+      hallByName.get(key).push(h);
+    });
+    const santri = sRows.slice(1).filter(r => sIdx.id >= 0 && r[sIdx.id]).map(r => {
+      const currentName = String(r[sIdx.halaqah] || '');
+      const savedId = sIdx.halaqahId >= 0 ? String(r[sIdx.halaqahId] || '') : '';
+      const matches = hallByName.get(currentName.trim().toLocaleLowerCase('id')) || [];
+      const linkedHall = (savedId && hallById.get(savedId)) || (matches.length === 1 ? matches[0] : null);
+      return {
+        id: String(r[sIdx.id] || ''), nama: String(r[sIdx.nama] || ''), kelas: String(r[sIdx.kelas] || ''),
+        halaqah: currentName, halaqah_id: linkedHall ? linkedHall.id : savedId,
+        jenis_program: linkedHall ? linkedHall.jenis_program : '',
+        foto: String(r[sIdx.foto] || ''), status: String(r[sIdx.status] || ''),
+        sumber: String(r[sIdx.sumber] || ''), catatan: String(r[sIdx.catatan] || '')
+      };
+    });
 
     const kelas = kRows.slice(1).filter(r => r[0]).map(r => ({
       id: String(r[0] || ''), nama: String(r[1] || '')
@@ -166,8 +250,10 @@ function createSantri(data) {
     ensureAllSheets();
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_SANTRI);
     const id = data.id || Utilities.getUuid();
-    sheet.appendRow([id, data.nama || '', data.kelas || '', data.halaqah || '',
-                     data.foto || '', data.status || 'Aktif', data.sumber || 'custom', data.catatan || '']);
+    const hall = resolveHalaqahByIdOrName_({ halaqah_id: data.halaqah_id, halaqah: data.halaqah });
+    appendByHeaders_(sheet, { ID: id, Nama: data.nama || '', Kelas: data.kelas || '', Halaqah: data.halaqah || '',
+      Foto: data.foto || '', Status: data.status || 'Aktif', Sumber: data.sumber || 'custom', Catatan: data.catatan || '',
+      'Halaqah ID': hall ? hall.id : '' });
     return ok({ id: id });
   } catch (e) { return err(e.toString()); }
   finally { lock.releaseLock(); }
@@ -207,16 +293,18 @@ function bulkCreateSantri(items) {
         return;
       }
       existingKeys.add(key);
+      const hall = resolveHalaqahByIdOrName_({ halaqah: halaqah });
       prepared.push([
         Utilities.getUuid(), nama, kelas, halaqah, '',
-        'Aktif', 'import', ''
+        'Aktif', 'import', '', hall ? hall.id : ''
       ]);
     });
 
     if (errors.length) return err('Impor dibatalkan. Perbaiki duplikasi atau baris kosong terlebih dahulu.', { errors: errors });
     if (prepared.length) {
-      sheet.getRange(sheet.getLastRow() + 1, 1, prepared.length, H_MASTER_SANTRI.length)
-        .setValues(prepared);
+      const width = sheet.getLastColumn();
+      sheet.getRange(sheet.getLastRow() + 1, 1, prepared.length, width)
+        .setValues(prepared.map(row => { while (row.length < width) row.push(''); return row.slice(0, width); }));
     }
     return ok({ created: prepared.length, message: prepared.length + ' santri berhasil diimpor.' });
   } catch (e) {
@@ -243,6 +331,8 @@ function updateSantri(data) {
         sheet.getRange(i + 1, 2).setValue(newName);
         sheet.getRange(i + 1, 3).setValue(data.kelas || '');
         sheet.getRange(i + 1, 4).setValue(data.halaqah || '');
+        const linkedHall = resolveHalaqahByIdOrName_({ halaqah_id: data.halaqah_id, halaqah: data.halaqah });
+        setByHeader_(sheet, i + 1, 'Halaqah ID', linkedHall ? linkedHall.id : '');
 
         if (data.foto !== undefined) sheet.getRange(i + 1, 5).setValue(data.foto);
         sheet.getRange(i + 1, 6).setValue(data.status || 'Aktif');
@@ -331,6 +421,8 @@ function mutateSantriBulk(data) {
     // ---- APPLY ----
     planned.forEach(p => {
       sheet.getRange(p.rowNum, 4).setValue(p.halaqahBaru);
+      const linkedHall = resolveHalaqahByIdOrName_({ halaqah: p.halaqahBaru });
+      setByHeader_(sheet, p.rowNum, 'Halaqah ID', linkedHall ? linkedHall.id : '');
     });
 
     return ok({
@@ -355,7 +447,9 @@ function createHalaqah(data) {
     ensureAllSheets();
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_HALAQAH);
     const id = data.id || Utilities.getUuid();
-    sheet.appendRow([id, data.nama || '', data.guru || '', data.status || 'Aktif', data.sumber || 'custom']);
+    const jenisProgram = String(data.jenis_program || 'Belum ditentukan');
+    if (!['Tahfidz', 'Tahsin', 'Belum ditentukan'].includes(jenisProgram)) return err('Jenis Program harus Tahfidz atau Tahsin.');
+    appendByHeaders_(sheet, { ID: id, Nama: data.nama || '', Guru: data.guru || '', Status: data.status || 'Aktif', Sumber: data.sumber || 'custom', 'Jenis Program': jenisProgram });
     return ok({ id: id });
   } catch (e) { return err(e.toString()); }
   finally { lock.releaseLock(); }
@@ -365,16 +459,24 @@ function updateHalaqah(data) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
+    ensureAllSheets();
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_HALAQAH);
     const rows = sheet.getDataRange().getValues();
+    const headers = rows[0] || [];
+    const ix = { id: headerIndex_(headers, 'ID'), nama: headerIndex_(headers, 'Nama'), guru: headerIndex_(headers, 'Guru'), status: headerIndex_(headers, 'Status'), sumber: headerIndex_(headers, 'Sumber'), program: headerIndex_(headers, 'Jenis Program') };
     for (let i = 1; i < rows.length; i++) {
-      if (String(rows[i][0]) === String(data.id)) {
-        const oldName = String(rows[i][1]);
+      if (String(rows[i][ix.id]) === String(data.id)) {
+        const oldName = String(rows[i][ix.nama]);
         const newName = data.nama || oldName;
-        sheet.getRange(i + 1, 1, 1, H_MASTER_HALAQAH.length).setValues([[
-          data.id, newName, data.guru || '', data.status || 'Aktif',
-          data.sumber || rows[i][4] || 'custom'
-        ]]);
+        sheet.getRange(i + 1, ix.nama + 1).setValue(newName);
+        sheet.getRange(i + 1, ix.guru + 1).setValue(data.guru !== undefined ? data.guru : rows[i][ix.guru]);
+        sheet.getRange(i + 1, ix.status + 1).setValue(data.status || rows[i][ix.status] || 'Aktif');
+        sheet.getRange(i + 1, ix.sumber + 1).setValue(data.sumber || rows[i][ix.sumber] || 'custom');
+        if (data.jenis_program !== undefined) {
+          const jenisProgram = String(data.jenis_program || '').trim();
+          if (!['Tahfidz', 'Tahsin', 'Belum ditentukan'].includes(jenisProgram)) return err('Jenis Program tidak valid.');
+          sheet.getRange(i + 1, ix.program + 1).setValue(jenisProgram);
+        }
         if (oldName !== newName) syncHalaqahName(oldName, newName);
         return ok({});
       }
@@ -429,11 +531,20 @@ function getData() {
     if (!sheet) return [];
     const data = sheet.getDataRange().getValues();
     if (data.length <= 1) return [];
-    const santriIdIndex = data[0].map(normalizeIdentityMigrationValue_).indexOf('santri id');
+    const headers = data[0];
+    const idx = {
+      santriId: headerIndex_(headers, 'Santri ID'), halaqahId: headerIndex_(headers, 'Halaqah ID'),
+      program: headerIndex_(headers, 'Jenis Program'), year: headerIndex_(headers, 'Tahun Ajaran'),
+      semester: headerIndex_(headers, 'Semester'), period: headerIndex_(headers, 'Periode'),
+      gradeStatus: headerIndex_(headers, 'Status Penilaian')
+    };
+    const val = (row, key) => idx[key] >= 0 ? row[idx[key]] : '';
     return data.slice(1).map(row => ({
-      __backendId: String(row[0] || ''), santri_id: santriIdIndex >= 0 ? String(row[santriIdIndex] || '') : '',
-      nama_santri: String(row[1] || ''),
-      kelas: String(row[2] || ''), halaqah: String(row[3] || ''),
+      __backendId: String(row[0] || ''), santri_id: String(val(row, 'santriId') || ''),
+      halaqah_id: String(val(row, 'halaqahId') || ''), jenis_program: String(val(row, 'program') || ''),
+      tahun_ajaran: String(val(row, 'year') || ''), semester: String(val(row, 'semester') || ''),
+      periode: String(val(row, 'period') || ''), status_penilaian: String(val(row, 'gradeStatus') || ''),
+      nama_santri: String(row[1] || ''), kelas: String(row[2] || ''), halaqah: String(row[3] || ''),
       tanggal: row[4] instanceof Date ? row[4].toISOString() : String(row[4] || ''),
       juz: String(row[5] || ''), surah: String(row[6] || ''), ayat: String(row[7] || ''),
       jumlah_baris: Number(row[8]) || 0, status: String(row[9] || ''),
@@ -446,26 +557,40 @@ function createRecord(data) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
+    ensureAllSheets();
     const sheet = getDbSheet();
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
     const id = Utilities.getUuid();
-    const row = [id, data.nama_santri || '', data.kelas || '', data.halaqah || '',
+    const row = Array(headers.length).fill('');
+    [id, data.nama_santri || '', data.kelas || '', data.halaqah || '',
       data.tanggal || new Date().toISOString(), data.juz || '', data.surah || '',
       data.ayat || '', data.jumlah_baris || 0, data.status || '',
-      data.evaluasi || '', data.tipe || '', data.kehadiran || ''];
-    const idCol = getSantriIdColumn_(sheet);
-    if (idCol) {
-      while (row.length < idCol) row.push('');
-      const suppliedSantriId = String(data.santri_id || '').trim();
-      if (suppliedSantriId) {
-        const verifiedSantriId = validateMasterSantriId_(suppliedSantriId);
-        if (!verifiedSantriId) return err('Santri ID tidak ditemukan atau tidak unik di Master_Santri.');
-        row[idCol - 1] = verifiedSantriId;
-      } else {
-        row[idCol - 1] = resolveMasterSantriIdByName_(data.nama_santri);
-      }
+      data.evaluasi || '', data.tipe || '', data.kehadiran || ''].forEach((value, index) => { row[index] = value; });
+    const idIdx = headerIndex_(headers, 'Santri ID');
+    const hallIdIdx = headerIndex_(headers, 'Halaqah ID');
+    const programIdx = headerIndex_(headers, 'Jenis Program');
+    const yearIdx = headerIndex_(headers, 'Tahun Ajaran');
+    const semesterIdx = headerIndex_(headers, 'Semester');
+    const periodIdx = headerIndex_(headers, 'Periode');
+    const gradeStatusIdx = headerIndex_(headers, 'Status Penilaian');
+    const suppliedSantriId = String(data.santri_id || '').trim();
+    let resolvedStudentId = '';
+    if (suppliedSantriId) {
+      resolvedStudentId = validateMasterSantriId_(suppliedSantriId);
+      if (!resolvedStudentId) return err('Santri ID tidak ditemukan atau tidak unik di Master_Santri.');
+    } else {
+      resolvedStudentId = resolveMasterSantriIdByName_(data.nama_santri);
     }
+    const hall = resolveHalaqahByIdOrName_({ halaqah_id: data.halaqah_id, halaqah: data.halaqah });
+    if (idIdx >= 0) row[idIdx] = resolvedStudentId;
+    if (hallIdIdx >= 0) row[hallIdIdx] = hall ? hall.id : '';
+    if (programIdx >= 0) row[programIdx] = hall ? hall.jenis_program : '';
+    if (yearIdx >= 0) row[yearIdx] = data.tahun_ajaran || '';
+    if (semesterIdx >= 0) row[semesterIdx] = data.semester || '';
+    if (periodIdx >= 0) row[periodIdx] = data.periode || '';
+    if (gradeStatusIdx >= 0) row[gradeStatusIdx] = data.status_penilaian || '';
     sheet.appendRow(row);
-    return ok({ id: id, santri_id: idCol ? row[idCol - 1] : '' });
+    return ok({ id: id, santri_id: resolvedStudentId, halaqah_id: hall ? hall.id : '', jenis_program: hall ? hall.jenis_program : '' });
   } catch (e) { return err(e.toString()); }
   finally { lock.releaseLock(); }
 }
@@ -485,6 +610,11 @@ function updateRecord(data) {
         ]]);
         const idCol = getSantriIdColumn_(sheet);
         if (idCol && data.santri_id !== undefined) sheet.getRange(i + 1, idCol).setValue(data.santri_id || '');
+        ['Halaqah ID','Jenis Program','Tahun Ajaran','Semester','Periode','Status Penilaian'].forEach(name => {
+          const idx = headerIndex_(rows[0], name);
+          const key = ({'Halaqah ID':'halaqah_id','Jenis Program':'jenis_program','Tahun Ajaran':'tahun_ajaran','Semester':'semester','Periode':'periode','Status Penilaian':'status_penilaian'})[name];
+          if (idx >= 0 && Object.prototype.hasOwnProperty.call(data, key)) sheet.getRange(i + 1, idx + 1).setValue(data[key] || '');
+        });
         return ok({});
       }
     }
