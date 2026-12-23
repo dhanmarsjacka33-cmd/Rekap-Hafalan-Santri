@@ -861,17 +861,36 @@ function resetStudentFilters_() {
 if (byId('reset-student-filters')) byId('reset-student-filters').addEventListener('click', resetStudentFilters_);
 if (byId('reset-student-filters-mobile')) byId('reset-student-filters-mobile').addEventListener('click', resetStudentFilters_);
 
+function getStudentProgram_(student) {
+  return typeof window.getHalaqahProgram === "function"
+    ? window.getHalaqahProgram(student)
+    : String(student && student.jenis_program || "");
+}
+function getRecordProgram_(record) {
+  const saved = String(record && record.jenis_program || "").trim();
+  if (saved) return saved;
+  const examLabel = String(record && (record.surah || record.jenis_ujian || record.exam_type) || "");
+  if (examLabel.includes("Tahsin") || examLabel.includes("Iqra") ||
+      String(record && record.juz || "").startsWith("Iqra")) return "Tahsin";
+  if (examLabel.includes("Tahfidz")) return "Tahfidz";
+  return "";
+}
+function matchesProgramSelection_(program, selection) {
+  if (!selection) return true;
+  return selection === "Belum ditentukan" ? !program : program === selection;
+}
+
 function filteredStudents() { 
   const h = byId("f-halaqah").value; 
   const k = byId("f-kelas").value; 
   const p = byId("f-program") ? byId("f-program").value : "";
   const q = byId("f-search").value.toLowerCase().trim(); 
-  const programOf = student => typeof window.getHalaqahProgram === "function" ? window.getHalaqahProgram(student) : String(student.jenis_program || "");
-  let list = studentList().filter(s => {
-    const program = programOf(s);
-    const programMatch = !p || (p === "Belum ditentukan" ? !program : program === p);
-    return programMatch && (!h || getHalaqahName(s) === h) && (!k || s.kelas === k) && (!q || s.nama.toLowerCase().includes(q));
-  });
+  let list = studentList().filter(s =>
+    matchesProgramSelection_(getStudentProgram_(s), p) &&
+    (!h || getHalaqahName(s) === h) &&
+    (!k || s.kelas === k) &&
+    (!q || s.nama.toLowerCase().includes(q))
+  );
   if (window.currentUser && window.currentUser.role === 'Guru') {
       const allowedHalls = new Set(halaqahList().map(h => normalizeStudentKey(h.nama)));
       list = list.filter(s => allowedHalls.has(normalizeStudentKey(s.halaqah)));
@@ -1232,7 +1251,7 @@ function renderStats() {
 }
 
 function renderProgressionChart() {
-  if (typeof Chart === 'undefined') return; const h = byId("prog-halaqah").value, k = byId("prog-kelas").value, n = byId("prog-nama").value; const start = byId("prog-start").value, end = byId("prog-end").value; const acts = activityRecords().filter(r => r.tipe === "setoran_kehadiran");
+  if (typeof Chart === 'undefined') return; const h = byId("prog-halaqah").value, k = byId("prog-kelas").value, n = byId("prog-nama").value; const start = byId("prog-start").value, end = byId("prog-end").value; const programFilter = byId("f-program") ? byId("f-program").value : ""; const acts = activityRecords().filter(r => r.tipe === "setoran_kehadiran");
   const filteredActs = acts.filter(r => {
     const d = dateKey(r.tanggal);
     const currentStudent = findActiveStudentForRecord(r);
@@ -1241,7 +1260,8 @@ function renderProgressionChart() {
       : "name:" + normalizeStudentKey(r.nama_santri);
     const currentHall = currentStudent ? getHalaqahName(currentStudent) : r.halaqah;
     const currentClass = currentStudent ? currentStudent.kelas : r.kelas;
-    return (!h || currentHall === h) && (!k || currentClass === k) &&
+    return matchesProgramSelection_(getRecordProgram_(r), programFilter) &&
+      (!h || currentHall === h) && (!k || currentClass === k) &&
       (!n || recordKey === n) && (!start || d >= start) && (!end || d <= end);
   }).sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal));
   if (filteredActs.length === 0) { byId("progressionChart").classList.add("hidden"); byId("prog-empty").classList.remove("hidden"); return; }
@@ -1267,7 +1287,7 @@ function renderProgressionChart() {
 }
 
 function renderLeaderboard() {
-  const jenjangFilter = byId("leaderboard-jenjang").value; const h = byId("leaderboard-halaqah").value, k = byId("leaderboard-kelas").value; const start = byId("leaderboard-start").value, end = byId("leaderboard-end").value; const list = byId("leaderboard-list"); list.innerHTML = ""; currentLeaderboardData = []; const activeStudentNames = new Set(studentList().map(s => normalizeStudentKey(s.nama)));
+  const jenjangFilter = byId("leaderboard-jenjang").value; const programFilter = byId("f-program") ? byId("f-program").value : ""; const h = byId("leaderboard-halaqah").value, k = byId("leaderboard-kelas").value; const start = byId("leaderboard-start").value, end = byId("leaderboard-end").value; const list = byId("leaderboard-list"); list.innerHTML = ""; currentLeaderboardData = []; const activeStudentNames = new Set(studentList().map(s => normalizeStudentKey(s.nama)));
   const mutatedStudents = new Set((window.records || []).filter(r => r.tipe === "mutasi_tahfidz").map(r => r.santri_id ? "id:" + r.santri_id : "name:" + normalizeStudentKey(r.nama_santri)));
   if (activeLeaderboardTab === "kandidat") {
     byId("add-kandidat-btn").classList.remove("hidden"); byId("filter-start-wrap").classList.add("hidden"); byId("filter-end-wrap").classList.add("hidden"); byId("filter-jenjang-wrap").classList.add("hidden");
@@ -1277,7 +1297,7 @@ function renderLeaderboard() {
     byId("add-kandidat-btn").classList.add("hidden"); byId("filter-start-wrap").classList.remove("hidden"); byId("filter-end-wrap").classList.remove("hidden"); byId("filter-jenjang-wrap").classList.remove("hidden");
     if (activeLeaderboardTab === "quran") { const map = new Map(); activityRecords().filter(r => !!findActiveStudentForRecord(r) && r.tipe === "setoran_kehadiran" && parseCat(r.evaluasi) === "Sabaq" && r.surah && !r.juz?.startsWith("Iqra") && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end)).forEach(r => { const student = findActiveStudentForRecord(r); if (!student) return; const curH = getHalaqahName(student); const curK = student.kelas; if (h && curH !== h) return; if (k && curK !== k) return; if (jenjangFilter && getJenjang(curK) !== jenjangFilter) return; const key = studentIdentityKey(student); const c = map.get(key) || {nama: student.nama, halaqah: curH, kelas: curK, baris: 0, setoran: 0}; c.baris += Number(r.jumlah_baris) || 0; c.setoran += 1; map.set(key, c); }); const ranking = [...map.values()].sort((a, b) => b.baris - a.baris || b.setoran - a.setoran).slice(0, 12); byId("leaderboard-empty").classList.toggle("hidden", ranking.length > 0); ranking.forEach((item, i) => { const node = byId("leaderboard-item-template").content.cloneNode(true); const rank = node.querySelector(".rank-number"); rank.textContent = i + 1; rank.style.cssText = i === 0 ? "background:#f7df91;color:#785211" : i === 1 ? "background:#e7e7e7;color:#555" : i === 2 ? "background:#f0d4b9;color:#83451b" : "background:#e7f0ea;color:#1f6f54"; node.querySelector(".leader-name").textContent = item.nama; node.querySelector(".leader-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; node.querySelector(".leader-lines").textContent = item.baris; node.querySelector(".leader-sub").textContent = "baris"; list.appendChild(node); currentLeaderboardData.push({...item, rank: i + 1, type: 'quran'}); });
     } else if (activeLeaderboardTab === "iqra") { const map = new Map(); activityRecords().filter(r => !!findActiveStudentForRecord(r) && !mutatedStudents.has(r.santri_id ? "id:" + r.santri_id : "name:" + normalizeStudentKey(r.nama_santri)) && r.tipe === "setoran_kehadiran" && r.juz && r.juz.startsWith("Iqra") && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end)).forEach(r => { const student = findActiveStudentForRecord(r); if (!student) return; const curH = getHalaqahName(student); const curK = student.kelas; if (h && curH !== h) return; if (k && curK !== k) return; if (jenjangFilter && getJenjang(curK) !== jenjangFilter) return; const key = studentIdentityKey(student); const jn = parseInt(r.juz.replace("Iqra Jilid ", "")) || 1; const hn = parseInt(r.surah) || 1; const c = map.get(key) || {nama: student.nama, halaqah: curH, kelas: curK, maxJilid: 0, maxHalaman: 0}; if (jn > c.maxJilid) { c.maxJilid = jn; c.maxHalaman = hn; } else if (jn === c.maxJilid && hn > c.maxHalaman) { c.maxHalaman = hn; } map.set(key, c); }); const ranking = [...map.values()].sort((a, b) => b.maxJilid - a.maxJilid || b.maxHalaman - a.maxHalaman).slice(0, 12); byId("leaderboard-empty").classList.toggle("hidden", ranking.length > 0); ranking.forEach((item, i) => { const node = byId("leaderboard-item-template").content.cloneNode(true); const rank = node.querySelector(".rank-number"); rank.textContent = i + 1; rank.style.cssText = i === 0 ? "background:#f7df91;color:#785211" : i === 1 ? "background:#e7e7e7;color:#555" : i === 2 ? "background:#f0d4b9;color:#83451b" : "background:#e7f0ea;color:#1f6f54"; node.querySelector(".leader-name").textContent = item.nama; node.querySelector(".leader-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; node.querySelector(".leader-lines").textContent = `Jld ${item.maxJilid}`; node.querySelector(".leader-sub").textContent = `Hal ${item.maxHalaman}`; list.appendChild(node); currentLeaderboardData.push({...item, rank: i + 1, type: 'iqra'}); });
-    } else if (activeLeaderboardTab === "ujian") { const map = new Map(); (window.records || []).filter(r => !!findActiveStudentForRecord(r) && r.tipe === "ujian_semester" && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end)).forEach(r => { const student = findActiveStudentForRecord(r); if (!student) return; const curH = getHalaqahName(student); const curK = student.kelas; if (h && curH !== h) return; if (k && curK !== k) return; if (jenjangFilter && getJenjang(curK) !== jenjangFilter) return; const key = studentIdentityKey(student); const score = parseInt(r.ayat) || 0; const c = map.get(key) || {nama: student.nama, halaqah: curH, kelas: curK, maxScore: 0, predicate: "", tipeUjian: ""}; if (score > c.maxScore) { c.maxScore = score; c.predicate = r.status; c.tipeUjian = r.surah; } map.set(key, c); }); const ranking = [...map.values()].sort((a, b) => b.maxScore - a.maxScore).slice(0, 12); byId("leaderboard-empty").classList.toggle("hidden", ranking.length > 0); ranking.forEach((item, i) => { const node = byId("leaderboard-item-template").content.cloneNode(true); const rank = node.querySelector(".rank-number"); rank.textContent = i + 1; rank.style.cssText = i === 0 ? "background:#f7df91;color:#785211" : i === 1 ? "background:#e7e7e7;color:#555" : i === 2 ? "background:#f0d4b9;color:#83451b" : "background:#e7f0ea;color:#1f6f54"; node.querySelector(".leader-name").textContent = item.nama; node.querySelector(".leader-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; node.querySelector(".leader-lines").textContent = item.maxScore; node.querySelector(".leader-sub").textContent = `${item.predicate} · ${item.tipeUjian}`; list.appendChild(node); currentLeaderboardData.push({...item, rank: i + 1, type: 'ujian'}); });
+    } else if (activeLeaderboardTab === "ujian") { const map = new Map(); (window.records || []).filter(r => !!findActiveStudentForRecord(r) && r.tipe === "ujian_semester" && matchesProgramSelection_(getRecordProgram_(r), programFilter) && (!start || dateKey(r.tanggal) >= start) && (!end || dateKey(r.tanggal) <= end)).forEach(r => { const student = findActiveStudentForRecord(r); if (!student) return; const curH = getHalaqahName(student); const curK = student.kelas; if (h && curH !== h) return; if (k && curK !== k) return; if (jenjangFilter && getJenjang(curK) !== jenjangFilter) return; const key = studentIdentityKey(student); const score = parseInt(r.ayat) || 0; const c = map.get(key) || {nama: student.nama, halaqah: curH, kelas: curK, maxScore: 0, predicate: "", tipeUjian: ""}; if (score > c.maxScore) { c.maxScore = score; c.predicate = r.status; c.tipeUjian = r.surah; } map.set(key, c); }); const ranking = [...map.values()].sort((a, b) => b.maxScore - a.maxScore).slice(0, 12); byId("leaderboard-empty").classList.toggle("hidden", ranking.length > 0); ranking.forEach((item, i) => { const node = byId("leaderboard-item-template").content.cloneNode(true); const rank = node.querySelector(".rank-number"); rank.textContent = i + 1; rank.style.cssText = i === 0 ? "background:#f7df91;color:#785211" : i === 1 ? "background:#e7e7e7;color:#555" : i === 2 ? "background:#f0d4b9;color:#83451b" : "background:#e7f0ea;color:#1f6f54"; node.querySelector(".leader-name").textContent = item.nama; node.querySelector(".leader-meta").textContent = `${item.halaqah} · Kls ${item.kelas}`; node.querySelector(".leader-lines").textContent = item.maxScore; node.querySelector(".leader-sub").textContent = `${item.predicate} · ${item.tipeUjian}`; list.appendChild(node); currentLeaderboardData.push({...item, rank: i + 1, type: 'ujian'}); });
     } else if (activeLeaderboardTab === "wanted") {
       const targetDateStr = getActiveDate(); const targetDateObj = new Date(targetDateStr + "T12:00:00"); let earliestRecordDate = new Date(); if ((window.records || []).length > 0) { const times = (window.records || []).map(r => new Date(dateKey(r.tanggal) + "T12:00:00").getTime()).filter(t => !isNaN(t)); if (times.length > 0) earliestRecordDate = new Date(Math.min(...times)); } const map = new Map();
       activityRecords().filter(r => !!findActiveStudentForRecord(r) && r.tipe === "setoran_kehadiran").forEach(r => { const rDateStr = dateKey(r.tanggal); const student = findActiveStudentForRecord(r); const key = studentIdentityKey(student); if (rDateStr <= targetDateStr) { const curr = map.get(key); if (!curr || rDateStr > curr.lastDateStr) map.set(key, {lastDateStr: rDateStr, halaqah: r.halaqah, kelas: r.kelas}); } });
@@ -1522,7 +1542,7 @@ function renderMonitorInputHalaqah() {
 }
 
 function renderRekapBulanan() {
-  const list = byId("rekap-grid-list"); list.innerHTML = ""; const bln = byId("rekap-bulan-input").value; const h = byId("rekap-halaqah").value, k = byId("rekap-kelas").value; if (!bln) { byId("rekap-grid-empty").textContent = "Pilih bulan."; byId("rekap-grid-empty").classList.remove("hidden"); return; } const students = studentList().filter(s => (!h || getHalaqahName(s) === h) && (!k || s.kelas === k)).sort((a, b) => a.nama.localeCompare(b.nama, "id")); if (students.length === 0) { byId("rekap-grid-empty").textContent = "Tidak ada santri."; byId("rekap-grid-empty").classList.remove("hidden"); return; } const acts = activityRecords().filter(r => r.tanggal && r.tanggal.startsWith(bln)); byId("rekap-grid-empty").classList.add("hidden");
+  const list = byId("rekap-grid-list"); list.innerHTML = ""; const bln = byId("rekap-bulan-input").value; const h = byId("rekap-halaqah").value, k = byId("rekap-kelas").value; const programFilter = byId("f-program") ? byId("f-program").value : ""; if (!bln) { byId("rekap-grid-empty").textContent = "Pilih bulan."; byId("rekap-grid-empty").classList.remove("hidden"); return; } const students = studentList().filter(s => matchesProgramSelection_(getStudentProgram_(s), programFilter) && (!h || getHalaqahName(s) === h) && (!k || s.kelas === k)).sort((a, b) => a.nama.localeCompare(b.nama, "id")); if (students.length === 0) { byId("rekap-grid-empty").textContent = "Tidak ada santri."; byId("rekap-grid-empty").classList.remove("hidden"); return; } const acts = activityRecords().filter(r => r.tanggal && r.tanggal.startsWith(bln)); byId("rekap-grid-empty").classList.add("hidden");
   students.forEach((s, i) => { const sActs = acts.filter(r => r.nama_santri === s.nama); const daysMap = new Map(); sActs.forEach(r => { const d = dateKey(r.tanggal); if (!daysMap.has(d)) daysMap.set(d, {status: "Alfa", sabaq: 0, sabqi: 0, manzil: 0}); const entry = daysMap.get(d); if (r.tipe === "setoran_kehadiran") { entry.status = "Hadir"; const cat = parseCat(r.evaluasi); if (cat === "Sabaq") entry.sabaq += (Number(r.jumlah_baris) || 0); else if(cat === "Sabqi") entry.sabqi += (Number(r.jumlah_baris) || 0); else entry.manzil += (Number(r.jumlah_baris) || 0); } else if (r.tipe === "kehadiran" && entry.status !== "Hadir") entry.status = r.kehadiran; }); let hadir = 0, sakit = 0, izin = 0, alfa = 0, bSabaq = 0, bSabqi = 0, bManzil = 0; daysMap.forEach(e => { if (e.status === "Hadir") hadir++; else if (e.status === "Sakit") sakit++; else if (e.status === "Izin") izin++; else if (e.status === "Alfa") alfa++; bSabaq += e.sabaq; bSabqi += e.sabqi; bManzil += e.manzil; }); const tr = document.createElement("tr"); tr.className = "border-b border-[#e4dccb] hover:bg-[#fcfaf5]"; tr.innerHTML = ` <td class="text-center px-3 py-2 border-r border-[#e4dccb] text-stone-500">${i+1}</td> <td class="px-4 py-2 border-r border-[#e4dccb] font-semibold">${esc(s.nama)}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-emerald-700">${hadir || "-"}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-amber-600">${izin || "-"}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-rose-600">${sakit || "-"}</td> <td class="text-center px-2 py-2 border-r border-[#e4dccb] font-bold text-pink-700">${alfa || "-"}</td> <td class="text-center px-4 py-2 border-r border-[#e4dccb] font-bold text-[#1f6f54]">${bSabaq}</td> <td class="text-center px-4 py-2 border-r border-[#e4dccb] font-bold text-amber-600">${bSabqi}</td> <td class="text-center px-4 py-2 font-bold text-indigo-700">${bManzil}</td>`; list.appendChild(tr); });
 }
 function updateTipeUjianAdmin(record, tipeBaru, selectEl) {
@@ -2771,7 +2791,7 @@ if (byId("f-search")) {
     }, 100);
   });
 }
-if (byId("f-program")) byId("f-program").addEventListener("change", () => { renderRoster(); renderStats(); if(window.renderInputCepat) renderInputCepat(); });
+if (byId("f-program")) byId("f-program").addEventListener("change", () => { renderRoster(); renderStats(); renderLeaderboard(); renderProgressionChart(); renderRekapBulanan(); renderRekapUjianGlobal(); if(window.renderInputCepat) renderInputCepat(); });
 if (byId("f-halaqah")) byId("f-halaqah").addEventListener("change", () => { populateClassFilters(); renderRoster(); renderStats(); if(window.renderInputCepat) renderInputCepat(); });
 if (byId("f-kelas")) byId("f-kelas").addEventListener("change", () => { renderRoster(); renderStats(); if(window.renderInputCepat) renderInputCepat(); });
 
