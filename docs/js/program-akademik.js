@@ -667,11 +667,57 @@
     renderLegacyExams(rows);
   }
 
+  function syncReportProgramFields() {
+    const studentSelect = $("laporan-siswa");
+    const targetWrap = $("laporan-target-wrap");
+    const currentWrap = $("laporan-hafalan-wrap");
+    if (!studentSelect || !targetWrap || !currentWrap) return;
+
+    const selectedName = String(studentSelect.value || "");
+    const matches = (window.masterSantri || []).filter(student =>
+      String(student.nama || "") === selectedName &&
+      String(student.status || "Aktif") === "Aktif"
+    );
+    const student = matches.length === 1 ? matches[0] : null;
+    const program = student ? window.getHalaqahProgram(student) : "";
+    const isTahsin = program === "Tahsin";
+
+    targetWrap.classList.toggle("hidden", isTahsin);
+    currentWrap.classList.toggle("hidden", isTahsin);
+
+    let note = $("laporan-program-note");
+    if (!note) {
+      note = document.createElement("p");
+      note.id = "laporan-program-note";
+      note.className = "text-xs text-stone-500 mt-1";
+      const anchor = studentSelect.parentElement;
+      if (anchor) anchor.appendChild(note);
+    }
+    if (note) {
+      note.textContent = !selectedName
+        ? "Pilih santri untuk menyesuaikan parameter rapor dengan program Halaqah."
+        : !student
+          ? "Nama santri belum dapat dicocokkan secara unik. Periksa Master Santri."
+          : program === "Tahsin"
+            ? "Program Tahsin/Iqra: target Sabaq dan target Juz tidak digunakan pada rapor ini."
+            : program === "Tahfidz"
+              ? "Program Tahfidz: target Sabaq dan posisi hafalan digunakan pada rapor."
+              : "Jenis program Halaqah belum ditentukan. Atur program pada Manajemen Halaqah.";
+    }
+  }
+
   function initialize() {
     ensureProfileProgramField();
     ensureExamMetadataFields();
     bindProfileSubmit();
     bindExamSubmit();
+
+    const reportStudent = $("laporan-siswa");
+    if (reportStudent) {
+      reportStudent.addEventListener("change", syncReportProgramFields);
+      syncReportProgramFields();
+    }
+    window.addEventListener("rhs:data-loaded", syncReportProgramFields);
 
     const originalRender = window.render;
     if (typeof originalRender === "function" && !window.__rhsAcademicRenderWrapped) {
