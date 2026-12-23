@@ -678,6 +678,7 @@ function updateRecord(data) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
+    ensureAllSheets();
     const sheet = getDbSheet();
     const rows = sheet.getDataRange().getValues();
     for (let i = 1; i < rows.length; i++) {
@@ -731,6 +732,7 @@ function attendanceDateKey_(value) {
 }
 
 function buildAttendanceMasterIndex_() {
+  ensureAllSheets();
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_MASTER_SANTRI);
   if (!sheet || sheet.getLastRow() < 2) {
     return { isOk: false, message: 'Master Santri belum tersedia.' };
