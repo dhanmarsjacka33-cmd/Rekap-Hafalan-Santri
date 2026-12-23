@@ -29,9 +29,9 @@ Backend akan menambahkan kolom berikut tanpa memindahkan atau menghapus kolom la
 - `Master_Santri`: `Halaqah ID`
 - `Database`: `Santri ID`, `Halaqah ID`, `Jenis Program`, `Tahun Ajaran`, `Semester`, `Periode`, `Status Penilaian` (kolom yang sudah ada tidak digandakan).
 
-Hasil backup dan catatan migrasi muncul pada sheet `Laporan_Migrasi_Akademik`. Relasi santri ke Halaqah lama hanya diisi otomatis bila nama Halaqah cocok tepat dan hanya ada satu kandidat. Nama yang tidak cocok atau ganda dibiarkan kosong dan dicatat; tidak ditebak.
+Hasil backup dan catatan migrasi muncul pada sheet `Laporan_Migrasi_Akademik`. Relasi santri ke Halaqah lama hanya diisi otomatis bila nama Halaqah cocok tepat dan hanya ada satu kandidat. ID Halaqah pada catatan Database lama juga diisi satu kali dengan aturan yang sama berdasarkan nama Halaqah yang tersimpan pada transaksi tersebut. Nama yang tidak cocok atau ganda dibiarkan kosong dan dicatat; tidak ditebak.
 
-Catatan transaksi historis tidak diberi periode UTS/UAS atau snapshot program secara spekulatif. Arsip lama tetap dipertahankan.
+Program historis pada transaksi lama tidak diisi hanya berdasarkan program Halaqah saat ini, karena program Halaqah bisa saja berubah. Periode UTS/UAS pada catatan lama juga tidak ditambahkan secara spekulatif. Arsip lama tetap dipertahankan; catatan generik `Ujian Tahsin/Iqra` harus diverifikasi Admin terhadap arsip lembaga.
 
 ## 4. Konfigurasi yang perlu dilakukan Admin
 
@@ -45,8 +45,9 @@ Catatan transaksi historis tidak diberi periode UTS/UAS atau snapshot program se
 - Muat ulang aplikasi dan pastikan Admin dapat mengatur jenis program Halaqah.
 - Pastikan akun Guru hanya melihat Halaqah sesuai penugasannya.
 - Uji input satu catatan Tahfidz dan satu catatan Tahsin/Iqra pada santri uji.
-- Periksa snapshot `Halaqah ID` dan `Jenis Program` pada sheet Database.
-- Periksa gradebook, rapor, ekspor Excel, dan ekspor CSV.
+- Uji presensi massal, input cepat, perubahan Halaqah santri, dan catatan perpindahan; pastikan setiap catatan baru memakai ID Halaqah yang sesuai dengan peristiwa.
+- Periksa snapshot `Halaqah ID` dan `Jenis Program` pada sheet Database. Untuk riwayat lama, periksa kolom yang masih kosong dan ringkasan pada `Laporan_Migrasi_Akademik`.
+- Periksa gradebook (termasuk santri yang belum dinilai), rapor, ekspor Excel, ekspor daftar Halaqah, dan ekspor CSV.
 - Jangan klasifikasikan data ujian lama sebelum diperiksa terhadap arsip lembaga.
 
 ## Catatan rumus nilai
