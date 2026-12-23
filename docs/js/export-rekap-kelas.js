@@ -960,6 +960,7 @@
             nama: name,
             guru: String(hall.guru || hall.nama_guru || "").trim(),
             status: String(hall.status || "Aktif").trim(),
+            jenis_program: String(hall.jenis_program || "Belum ditentukan"),
             students: []
           });
         }
@@ -974,6 +975,7 @@
             nama: hallName || "Belum ditentukan",
             guru: "",
             status: hallName ? "Tidak terdaftar di Master Halaqah" : "-",
+            jenis_program: String(student.jenis_program || "Belum ditentukan"),
             students: []
           });
         }
@@ -1003,11 +1005,11 @@
         views: [{ state: "frozen", ySplit: 1 }]
       });
       const hallHeader = hallSheet.addRow([
-        "No", "Nama Halaqah", "Guru Pengampu", "Status Halaqah",
+        "No", "Nama Halaqah", "Guru Pengampu", "Jenis Program", "Status Halaqah",
         "Santri Aktif", "Santri Nonaktif", "Total Santri"
       ]);
       styleHeader(hallHeader);
-      [6, 25, 25, 28, 14, 17, 13].forEach((width, index) => {
+      [6, 25, 25, 17, 22, 14, 17, 13].forEach((width, index) => {
         hallSheet.getColumn(index + 1).width = width;
       });
       groupRows.forEach((group, index) => {
@@ -1016,7 +1018,7 @@
         ).length;
         const inactiveCount = group.students.length - activeCount;
         const row = hallSheet.addRow([
-          index + 1, group.nama, group.guru || "-", group.status || "-",
+          index + 1, group.nama, group.guru || "-", group.jenis_program || "Belum ditentukan", group.status || "-",
           activeCount, inactiveCount, group.students.length
         ]);
         row.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
@@ -1025,15 +1027,15 @@
           if (index % 2 === 1) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAF8" } };
         });
       });
-      hallSheet.autoFilter = { from: "A1", to: "G1" };
+      hallSheet.autoFilter = { from: "A1", to: "H1" };
       hallSheet.pageSetup = { paperSize: hallSheet.PAPER_SIZE_A4, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
 
       const studentSheet = workbook.addWorksheet("Daftar Santri", {
         views: [{ state: "frozen", ySplit: 1 }]
       });
-      const studentHeader = studentSheet.addRow(["No", "Halaqah", "Nama Santri", "Kelas", "Status"]);
+      const studentHeader = studentSheet.addRow(["No", "Halaqah", "Program", "Nama Santri", "Kelas", "Status"]);
       styleHeader(studentHeader);
-      [6, 25, 30, 12, 16].forEach((width, index) => {
+      [6, 25, 17, 30, 12, 16].forEach((width, index) => {
         studentSheet.getColumn(index + 1).width = width;
       });
       let studentIndex = 0;
@@ -1044,22 +1046,22 @@
         students.forEach((student) => {
           studentIndex++;
           const row = studentSheet.addRow([
-            studentIndex, group.nama, student.nama || "-", student.kelas || "-",
+            studentIndex, group.nama, group.jenis_program || "Belum ditentukan", student.nama || "-", student.kelas || "-",
             String(student.status || "Aktif")
           ]);
           row.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
             cell.border = border;
-            cell.alignment = { horizontal: columnNumber === 2 || columnNumber === 3 ? "left" : "center", vertical: "middle" };
+            cell.alignment = { horizontal: [2, 4].includes(columnNumber) ? "left" : "center", vertical: "middle" };
             if (studentIndex % 2 === 0) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF7FAF8" } };
           });
         });
       });
       if (!studentIndex) {
         const empty = studentSheet.addRow(["Belum ada data santri."]);
-        studentSheet.mergeCells("A2:E2");
+        studentSheet.mergeCells("A2:F2");
         empty.getCell(1).alignment = { horizontal: "center" };
       }
-      studentSheet.autoFilter = { from: "A1", to: "E1" };
+      studentSheet.autoFilter = { from: "A1", to: "F1" };
       studentSheet.pageSetup = { paperSize: studentSheet.PAPER_SIZE_A4, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
 
       const buffer = await workbook.xlsx.writeBuffer();
