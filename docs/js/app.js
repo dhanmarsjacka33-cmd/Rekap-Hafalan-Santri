@@ -2917,7 +2917,7 @@ if (byId("print-rapor-massal-btn")) {
       const names = noExamMatch.slice(0, 10).map(student => student.nama).join(", ");
       const more = noExamMatch.length > 10 ? " dan " + (noExamMatch.length - 10) + " santri lainnya" : "";
       const warning = noExamMatch.length + " dari " + students.length +
-        " santri tidak memiliki catatan ujian yang cocok berdasarkan ID santri pada rentang tanggal tersebut. Catatan lama tanpa ID atau yang belum berhasil dipetakan mungkin belum terhubung.\n\n"
+        " santri tidak memiliki catatan ujian yang cocok berdasarkan ID santri pada rentang tanggal tersebut. Catatan lama tanpa ID atau yang belum berhasil dipetakan mungkin belum terhubung.\n\n" +
         names + more + "\n\nTetap lanjutkan cetak rapor massal?";
       if (!confirm(warning)) return;
     }
