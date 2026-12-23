@@ -94,8 +94,13 @@
       const program = window.getHalaqahProgram(student);
       const typeSelect = $("f-tipe-setoran");
       if (typeSelect) {
-        // Tahsin/Iqra membuka mode Iqra; Tahfidz membuka mode Al-Qur'an.
-        typeSelect.value = program === "Tahsin" ? "Iqra" : "Al-Quran";
+        // Jenis program Halaqah menentukan modul yang boleh digunakan.
+        if (program === "Tahsin" || program === "Tahfidz") {
+          typeSelect.value = program === "Tahsin" ? "Iqra" : "Al-Quran";
+          typeSelect.disabled = true;
+        } else {
+          typeSelect.disabled = false;
+        }
         typeSelect.dispatchEvent(new Event("change"));
       }
       const meta = $("selected-meta");
