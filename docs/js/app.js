@@ -2527,7 +2527,7 @@ if (byId("generate-report-btn")) byId("generate-report-btn").addEventListener("c
   if (qualityCard && qualityCard.querySelector("h3")) {
     qualityCard.querySelector("h3").textContent = isTahsinReport ? "Evaluasi Tahsin / Iqra" : "Peta Kualitas Hafalan";
     const qualityLabels = qualityCard.querySelectorAll("p");
-    if (qualityLabels[1]) qualityLabels[1].textContent = isTahsinReport ? "Sudah Lancar" : "Hafalan Kuat";
+    if (qualityLabels[0]) qualityLabels[0].textContent = isTahsinReport ? "Sudah Lancar" : "Hafalan Kuat";
   }
   const boundLabels = byId("rpt-batas-awal").parentElement.querySelectorAll("p");
   if (boundLabels[0]) boundLabels[0].textContent = isTahsinReport ? "Posisi Awal Iqra" : "Batas Awal";
