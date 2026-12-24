@@ -711,7 +711,15 @@ function switchRaporTab(tab) {
   });
   if (tab === 'lap-1') { renderRekapBulanan(); renderRekapUjianGlobal(); renderMonitorInputHalaqah(); }
   if (tab === 'lap-2') { renderHistory(); renderMutasi(); }
-  if (tab === 'lap-3') { populateAdminFilters(); renderAdminStudents(); renderAdminClasses(); renderAdminUsers(); renderTeacherAccess(); }
+  if (tab === 'lap-3') {
+    // Render Manajemen Halaqah setiap kali tab Admin dibuka.
+    renderTeachers();
+    populateAdminFilters();
+    renderAdminStudents();
+    renderAdminClasses();
+    renderAdminUsers();
+    renderTeacherAccess();
+  }
   if (tab === 'lap-4') { renderAuditLog(); }
 }
 
