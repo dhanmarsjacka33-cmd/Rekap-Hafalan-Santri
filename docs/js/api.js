@@ -47,10 +47,16 @@ window.dataSdk = {
   validateSession: () => gasCall('validateSession'),
   logout: () => gasCall('logout'),
   init: async function(handler) {
+    window.RHS_DATA_LOAD_STATE = 'loading';
+    window.RHS_DATA_LOAD_ERROR = '';
+    window.dispatchEvent(new Event('rhs:data-loading'));
     try {
       const data = await gasCall('getAll');
       if (!data || !data.isOk) {
         const message = data && data.message ? data.message : 'Backend tidak mengembalikan data.';
+        window.RHS_DATA_LOAD_STATE = 'error';
+        window.RHS_DATA_LOAD_ERROR = message;
+        window.dispatchEvent(new Event('rhs:data-load-failed'));
         if (typeof showToast === 'function') showToast('Gagal memuat data: ' + message, true);
         return { isOk: false, message: message };
       }
@@ -58,12 +64,19 @@ window.dataSdk = {
       window.masterSantri = data.masterSantri || [];
       window.masterHalaqah = data.masterHalaqah || [];
       window.masterKelas = data.masterKelas || [];
-      handler.onDataChanged(window.records);
+      window.RHS_DATA_LOAD_STATE = 'loaded';
+      window.RHS_DATA_LOAD_ERROR = '';
+      if (handler && typeof handler.onDataChanged === 'function') {
+        handler.onDataChanged(window.records);
+      }
       window.dispatchEvent(new Event("rhs:data-loaded"));
       return { isOk: true };
     } catch (e) {
-      if (typeof showToast === 'function') showToast('Gagal memuat data: ' + e.message, true);
-      return { isOk: false, message: e.message };
+      window.RHS_DATA_LOAD_STATE = 'error';
+      window.RHS_DATA_LOAD_ERROR = e && e.message ? e.message : String(e);
+      window.dispatchEvent(new Event('rhs:data-load-failed'));
+      if (typeof showToast === 'function') showToast('Gagal memuat data: ' + window.RHS_DATA_LOAD_ERROR, true);
+      return { isOk: false, message: window.RHS_DATA_LOAD_ERROR };
     }
   },
   getAuditLogs: () => gasCall('getAuditLogs'),
@@ -91,22 +104,33 @@ window.dataSdk = {
 };
 
 async function refreshData() {
+  window.RHS_DATA_LOAD_STATE = 'loading';
+  window.RHS_DATA_LOAD_ERROR = '';
+  window.dispatchEvent(new Event('rhs:data-loading'));
   try {
     const data = await gasCall('getAll');
     if (!data || !data.isOk) {
-      if (typeof showToast === 'function') showToast(
-        'Gagal refresh data: ' + (data && data.message ? data.message : 'Respons backend tidak valid.'),
-        true
-      );
-      return;
+      const message = data && data.message ? data.message : 'Respons backend tidak valid.';
+      window.RHS_DATA_LOAD_STATE = 'error';
+      window.RHS_DATA_LOAD_ERROR = message;
+      window.dispatchEvent(new Event('rhs:data-load-failed'));
+      if (typeof showToast === 'function') showToast('Gagal refresh data: ' + message, true);
+      return { isOk: false, message: message };
     }
     window.records = data.records || [];
     window.masterSantri = data.masterSantri || [];
     window.masterHalaqah = data.masterHalaqah || [];
     window.masterKelas = data.masterKelas || [];
+    window.RHS_DATA_LOAD_STATE = 'loaded';
+    window.RHS_DATA_LOAD_ERROR = '';
     if (typeof render === 'function') render();
     window.dispatchEvent(new Event("rhs:data-loaded"));
+    return { isOk: true };
   } catch (e) {
-    if (typeof showToast === 'function') showToast('Gagal refresh data', true);
+    window.RHS_DATA_LOAD_STATE = 'error';
+    window.RHS_DATA_LOAD_ERROR = e && e.message ? e.message : String(e);
+    window.dispatchEvent(new Event('rhs:data-load-failed'));
+    if (typeof showToast === 'function') showToast('Gagal refresh data: ' + window.RHS_DATA_LOAD_ERROR, true);
+    return { isOk: false, message: window.RHS_DATA_LOAD_ERROR };
   }
 }
