@@ -407,7 +407,12 @@ function studentList() {
   activeStudentListCache_ = { source, value };
   return value;
 }
-function halaqahList() { if (!window.masterHalaqah) return []; return window.masterHalaqah.filter(h => h.status === 'Aktif').sort((a, b) => a.nama.localeCompare(b.nama, "id", {numeric: true})); }
+function halaqahList() {
+  if (!Array.isArray(window.masterHalaqah)) return [];
+  return window.masterHalaqah
+    .filter(h => String(h.status || 'Aktif').trim().toLocaleLowerCase('id') === 'aktif')
+    .sort((a, b) => String(a.nama || '').localeCompare(String(b.nama || ''), "id", {numeric: true}));
+}
 function kelasList() { if (!window.masterKelas) return []; return window.masterKelas.sort((a, b) => a.nama.localeCompare(b.nama, "id", {numeric: true})); }
 function getHalaqahName(s) { return s.halaqah || ''; }
 function populateSantriDatalist() { const dl = byId("santri-datalist"); if (!dl) return; dl.innerHTML = ""; studentList().forEach(s => { const opt = document.createElement("option"); opt.value = s.nama; dl.appendChild(opt); }); }
@@ -1448,7 +1453,73 @@ function renderMutasi() {
     list.appendChild(node); 
   }); 
 }
-function renderTeachers() { const list = byId("teacher-list"); list.innerHTML = ""; halaqahList().forEach(h => { const node = byId("teacher-item-template").content.cloneNode(true); node.querySelector(".teacher-halaqah").textContent = h.nama; node.querySelector(".teacher-name").textContent = h.guru; node.querySelector(".edit-teacher").addEventListener("click", () => openProfileModal("teacher", h)); node.querySelector(".delete-teacher").addEventListener("click", e => deleteTeacher(h, e.currentTarget)); list.appendChild(node); }); }
+function renderTeachers() {
+  const list = byId("teacher-list");
+  if (!list) return;
+  list.innerHTML = "";
+  const halls = halaqahList();
+
+  if (!halls.length) {
+    const state = String(window.RHS_DATA_LOAD_STATE || "idle");
+    const error = String(window.RHS_DATA_LOAD_ERROR || "");
+    const wrap = document.createElement("div");
+    wrap.className = "col-span-full rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900";
+    const title = document.createElement("p");
+    title.className = "font-bold";
+    const message = document.createElement("p");
+    message.className = "mt-1 text-xs leading-relaxed";
+
+    if (state === "loading") {
+      title.textContent = "Sedang memuat data Halaqah…";
+      message.textContent = "Daftar Halaqah belum ditampilkan sampai data dari Google Sheets selesai dimuat.";
+    } else if (state === "error") {
+      title.textContent = "Data Halaqah gagal dimuat.";
+      message.textContent = "Data di Google Sheets tidak dihapus. Periksa koneksi Google Apps Script, lalu coba muat ulang. " + error;
+    } else if (state === "loaded") {
+      title.textContent = "Belum ditemukan Halaqah aktif.";
+      message.textContent = "Data berhasil dibaca, tetapi tidak ada baris Halaqah berstatus Aktif pada Master_Halaqah. Periksa kolom Status; Halaqah Nonaktif tidak ditampilkan di daftar ini.";
+    } else {
+      title.textContent = "Data Halaqah belum dimuat.";
+      message.textContent = "Muat ulang data dari backend sebelum menambah atau mengubah Halaqah.";
+    }
+
+    wrap.appendChild(title);
+    wrap.appendChild(message);
+
+    if (state !== "loading" && window.dataSdk && typeof window.dataSdk.init === "function") {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "mt-3 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-60";
+      retry.textContent = "Muat ulang data";
+      retry.addEventListener("click", async () => {
+        retry.disabled = true;
+        retry.textContent = "Memuat…";
+        const result = await window.dataSdk.init({
+          onDataChanged() {
+            if (typeof renderAll === "function") renderAll();
+          }
+        });
+        if (!result || !result.isOk) {
+          retry.disabled = false;
+          retry.textContent = "Coba lagi";
+        }
+        renderTeachers();
+      });
+      wrap.appendChild(retry);
+    }
+    list.appendChild(wrap);
+    return;
+  }
+
+  halls.forEach(h => {
+    const node = byId("teacher-item-template").content.cloneNode(true);
+    node.querySelector(".teacher-halaqah").textContent = h.nama;
+    node.querySelector(".teacher-name").textContent = h.guru;
+    node.querySelector(".edit-teacher").addEventListener("click", () => openProfileModal("teacher", h));
+    node.querySelector(".delete-teacher").addEventListener("click", e => deleteTeacher(h, e.currentTarget));
+    list.appendChild(node);
+  });
+}
 function renderMonitorInputHalaqah() {
   const panel = byId("monitor-halaqah-panel");
   const body = byId("monitor-halaqah-body");
