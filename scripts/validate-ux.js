@@ -57,6 +57,9 @@ assert(quickInput.includes("Tutup & Coba Ulang"), "Quick Input must offer a real
 assert(quickInput.includes("formInitStage"), "Quick Input must track which initialization stage failed");
 assert(quickInput.includes("errorMessage"), "Quick Input must expose the safe initialization error detail");
 assert(quickInput.includes("Tahap: ' + formInitStage"), "Quick Input must expose a safe initialization diagnostic");
+const quickCategoryDeclaration = quickInput.indexOf("const categoryWrap = form.querySelector('.fm-kat-wrap');");
+const quickTypeInitialization = quickInput.indexOf("updateQuickFormType_();");
+assert(quickCategoryDeclaration >= 0 && quickTypeInitialization > quickCategoryDeclaration, "Quick Input form wrappers must be initialized before setting the form type");
 assert(quickInput.includes("fragment.appendChild(card);"), "Quick Input cards must still be appended after guarded form initialization");
 assert(css.includes("#view-input #list-input-cepat .btn-open-form"), "Quick Input action visibility styles missing");
 assert(css.includes("#view-input #list-input-cepat .quick-form .btn-simpan"), "Quick Input submit button visibility styles missing");
