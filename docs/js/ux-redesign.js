@@ -22,11 +22,13 @@
   function updateNavigationLabels() {
     textNode($("nav-dashboard"), "Beranda");
     textNode($("nav-input"), "Kegiatan");
+    textNode($("nav-santri"), "Santri");
     textNode($("nav-laporan"), "Laporan");
     textNode($("nav-agenda"), "Agenda");
     textNode($("nav-guru"), "Pengaturan");
     const labels = {
-      "nav-bottom-input":"Input",
+      "nav-bottom-input":"Kegiatan",
+      "nav-bottom-santri":"Santri",
       "nav-bottom-presensi":"Presensi",
       "nav-bottom-agenda":"Agenda",
       "nav-bottom-admin":"Admin"
@@ -121,7 +123,211 @@
     }).join("");
     if (window.lucide) window.lucide.createIcons();
   }
-  function improveEmptyAndLoadingStates() {
+  function ensureStudentView() {
+    if ($("view-santri")) return;
+    const anchor = $("view-laporan");
+    if (!anchor || !anchor.parentElement) return;
+    const view = document.createElement("div");
+    view.id = "view-santri";
+    view.className = "space-y-5 hidden soft-enter pb-24";
+    view.innerHTML =
+      '<div class="rhs-page-heading"><div><div class="rhs-page-kicker">DATA & PERKEMBANGAN</div><h2>Direktori Santri</h2><p>Cari santri, lihat program, aktivitas terakhir, dan perjalanan belajarnya.</p></div><span class="rhs-page-meta" id="rhs-santri-total">0 santri</span></div>' +
+      '<section class="canva-card rounded-2xl p-4 sm:p-5">' +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">' +
+      '<div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1" for="rhs-santri-search">Cari santri</label><input id="rhs-santri-search" class="field-input" type="search" placeholder="Nama santri..." autocomplete="off"></div>' +
+      '<div><label class="block text-xs font-semibold mb-1" for="rhs-santri-program">Program</label><select id="rhs-santri-program" class="field-input"><option value="">Semua Program</option><option value="Tahfidz">Tahfidz</option><option value="Tahsin">Tahsin/Iqra</option><option value="none">Belum ditentukan</option></select></div>' +
+      '<div><label class="block text-xs font-semibold mb-1" for="rhs-santri-hall">Halaqah</label><select id="rhs-santri-hall" class="field-input"><option value="">Semua Halaqah</option></select></div>' +
+      '<div><label class="block text-xs font-semibold mb-1" for="rhs-santri-class">Kelas</label><select id="rhs-santri-class" class="field-input"><option value="">Semua Kelas</option></select></div>' +
+      '<div class="sm:col-span-2 flex items-end gap-2"><div class="flex gap-2 flex-wrap" id="rhs-santri-status-filter"><button type="button" data-status="Aktif" class="chip active">Aktif</button><button type="button" data-status="Nonaktif" class="chip">Nonaktif</button><button type="button" data-status="" class="chip">Semua Status</button></div><button type="button" id="rhs-santri-reset" class="btn-outline text-xs px-3 ml-auto">Reset</button></div>' +
+      '</div></section>' +
+      '<div class="flex items-center justify-between gap-3"><p id="rhs-santri-count" class="text-xs text-stone-500">Memuat daftar...</p><p class="text-[11px] text-stone-400">Pilih kartu untuk membuka profil.</p></div>' +
+      '<div id="rhs-student-directory" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>' +
+      '<section id="rhs-student-detail" class="hidden canva-card rounded-2xl p-4 sm:p-6"></section>';
+    anchor.parentElement.insertBefore(view, anchor);
+    const inputIds = ["rhs-santri-search","rhs-santri-program","rhs-santri-hall","rhs-santri-class"];
+    inputIds.forEach(id => $(id)?.addEventListener("input", renderStudentDirectory));
+    $("rhs-santri-reset")?.addEventListener("click", () => {
+      $("rhs-santri-search").value = "";
+      $("rhs-santri-program").value = "";
+      $("rhs-santri-hall").value = "";
+      $("rhs-santri-class").value = "";
+      setStudentStatusFilter("Aktif");
+      renderStudentDirectory();
+    });
+    $("rhs-santri-status-filter")?.querySelectorAll("button").forEach(button => {
+      button.addEventListener("click", () => {
+        setStudentStatusFilter(button.dataset.status || "");
+        renderStudentDirectory();
+      });
+    });
+  }
+  let activeStudentStatus = "Aktif";
+  function setStudentStatusFilter(status) {
+    activeStudentStatus = status;
+    $("rhs-santri-status-filter")?.querySelectorAll("button").forEach(button => {
+      button.classList.toggle("active", (button.dataset.status || "") === status);
+    });
+  }
+  function studentRecords(student) {
+    const rows = Array.isArray(window.records) ? window.records : [];
+    const id = String(student.id || "");
+    return rows.filter(record => {
+      if (record.santri_id) return !!id && String(record.santri_id) === id;
+      return String(record.nama_santri || record.nama || "").trim().toLocaleLowerCase("id") ===
+        String(student.nama || "").trim().toLocaleLowerCase("id") &&
+        String(record.halaqah || "").trim().toLocaleLowerCase("id") ===
+        String(student.halaqah || "").trim().toLocaleLowerCase("id");
+    }).sort((a,b) => new Date(b.tanggal || 0).getTime() - new Date(a.tanggal || 0).getTime());
+  }
+  function studentProgram(student) {
+    if (typeof window.getHalaqahProgram === "function") return window.getHalaqahProgram(student) || "";
+    return student.jenis_program || "";
+  }
+  function studentActivityDescription(record) {
+    const type = String(record.tipe || "").toLowerCase();
+    if (type === "ujian_semester") return "Ujian · " + (record.surah || "Kategori belum ditentukan");
+    if (type === "setoran_kehadiran") {
+      const module = String(record.surah || "").toLowerCase().includes("iqra") ? "Iqra" : "Al-Qur'an";
+      return "Pembelajaran " + module + (record.juz ? " · Juz " + record.juz : "") +
+        (record.ayat ? " · Ayat " + record.ayat : "");
+    }
+    if (record.kehadiran) return "Presensi · " + record.kehadiran;
+    return record.tipe || "Aktivitas pembelajaran";
+  }
+  function renderStudentDirectory() {
+    ensureStudentView();
+    const list = $("rhs-student-directory");
+    if (!list) return;
+    const students = Array.isArray(window.masterSantri) ? window.masterSantri : [];
+    const hallSelect = $("rhs-santri-hall");
+    const classSelect = $("rhs-santri-class");
+    const fillOptions = (select, values, first) => {
+      if (!select) return;
+      const current = select.value;
+      const unique = Array.from(new Set(values.filter(Boolean))).sort((a,b)=>String(a).localeCompare(String(b),"id",{numeric:true}));
+      select.innerHTML = '<option value="">' + first + '</option>' + unique.map(v=>'<option value="' + esc(v) + '">' + esc(v) + '</option>').join("");
+      if (unique.includes(current)) select.value = current;
+    };
+    fillOptions(hallSelect, students.map(s=>s.halaqah), "Semua Halaqah");
+    fillOptions(classSelect, students.map(s=>s.kelas), "Semua Kelas");
+    const query = String($("rhs-santri-search")?.value || "").trim().toLocaleLowerCase("id");
+    const programFilter = $("rhs-santri-program")?.value || "";
+    const hallFilter = hallSelect?.value || "";
+    const classFilter = classSelect?.value || "";
+    const filtered = students.filter(student => {
+      const status = String(student.status || "Aktif").trim().toLocaleLowerCase("id");
+      if (activeStudentStatus && status !== activeStudentStatus.toLocaleLowerCase("id")) return false;
+      if (query && !String(student.nama || "").toLocaleLowerCase("id").includes(query)) return false;
+      const program = studentProgram(student);
+      if (programFilter === "none" ? !!program : (programFilter && program !== programFilter)) return false;
+      if (hallFilter && String(student.halaqah || "") !== hallFilter) return false;
+      if (classFilter && String(student.kelas || "") !== classFilter) return false;
+      return true;
+    }).sort((a,b)=>String(a.nama||"").localeCompare(String(b.nama||""),"id"));
+    $("rhs-santri-total").textContent = students.length + " santri";
+    $("rhs-santri-count").textContent = filtered.length + " dari " + students.length + " santri";
+    if (!filtered.length) {
+      list.innerHTML = '<div class="canva-card rounded-xl p-6 text-center text-sm text-stone-500 sm:col-span-2 xl:col-span-3">Tidak ada santri yang sesuai dengan filter.</div>';
+      return;
+    }
+    list.innerHTML = filtered.map(student => {
+      const activity = studentRecords(student);
+      const latest = activity[0];
+      const program = studentProgram(student);
+      const latestType = latest ? studentActivityDescription(latest) : "Belum ada catatan aktivitas";
+      const active = String(student.status || "Aktif").toLowerCase() === "aktif";
+      return '<button type="button" class="rhs-student-card canva-card rounded-2xl p-4 text-left" data-student-id="' + esc(student.id) + '">' +
+        '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><p class="font-bold text-sm text-stone-900 truncate">' + esc(student.nama || "Tanpa nama") + '</p>' +
+        '<p class="text-xs text-stone-500 mt-1">Kelas ' + esc(student.kelas || "—") + ' · ' + esc(student.halaqah || "Belum ada Halaqah") + '</p></div>' +
+        '<span class="rhs-student-status ' + (active ? "is-active" : "is-inactive") + '">' + (active ? "Aktif" : "Nonaktif") + '</span></div>' +
+        '<div class="flex items-center gap-2 mt-4"><span class="rhs-program-pill">' + esc(program || "Program belum ditentukan") + '</span><span class="text-[11px] text-stone-400">' + activity.length + ' catatan</span></div>' +
+        '<div class="mt-3 pt-3 border-t border-stone-100"><p class="text-[10px] uppercase tracking-wider font-bold text-stone-400">Aktivitas terakhir · ' + (latest ? esc(formatDate(latest.tanggal)) : "—") + '</p>' +
+        '<p class="text-xs text-stone-600 mt-1 line-clamp-2">' + esc(latestType) + '</p></div></button>';
+    }).join("");
+    list.querySelectorAll(".rhs-student-card").forEach(button => {
+      button.addEventListener("click", () => {
+        const student = filtered.find(s => String(s.id) === String(button.dataset.studentId));
+        if (student) renderStudentDetail(student);
+      });
+    });
+    if (window.lucide) window.lucide.createIcons();
+  }
+  function renderStudentDetail(student) {
+    const detail = $("rhs-student-detail");
+    if (!detail) return;
+    const rows = studentRecords(student);
+    const program = studentProgram(student);
+    const latestSetoran = rows.find(r => r.tipe === "setoran_kehadiran");
+    const latestExam = rows.find(r => r.tipe === "ujian_semester");
+    const active = String(student.status || "Aktif").toLowerCase() === "aktif";
+    const timeline = rows.slice(0,10).map(record =>
+      '<div class="rhs-timeline-item"><span class="rhs-timeline-dot"></span><div class="min-w-0 flex-1"><p class="text-xs font-semibold text-stone-800">' + esc(studentActivityDescription(record)) + '</p>' +
+      '<p class="text-[10px] text-stone-500 mt-1">' + esc(formatDate(record.tanggal)) + ' · ' + esc(record.halaqah || student.halaqah || "Halaqah tidak tercatat") + '</p></div></div>'
+    ).join("");
+    detail.innerHTML =
+      '<div class="flex items-start justify-between gap-3"><div><p class="rhs-page-kicker">PROFIL SANTRI</p><h3 class="text-xl font-bold text-stone-900">' + esc(student.nama || "Tanpa nama") + '</h3>' +
+      '<p class="text-xs text-stone-500 mt-1">Kelas ' + esc(student.kelas || "—") + ' · ' + esc(student.halaqah || "Halaqah belum ditentukan") + '</p></div>' +
+      '<button type="button" id="rhs-close-student-detail" class="btn-outline px-3 text-xs">Tutup</button></div>' +
+      '<div class="flex flex-wrap gap-2 mt-3"><span class="rhs-program-pill">' + esc(program || "Program belum ditentukan") + '</span><span class="rhs-student-status ' + (active ? "is-active" : "is-inactive") + '">' + (active ? "Aktif" : "Nonaktif") + '</span></div>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">' +
+      '<div class="rhs-profile-stat"><span>Total catatan</span><strong>' + rows.length + '</strong></div>' +
+      '<div class="rhs-profile-stat"><span>Setoran terakhir</span><strong>' + (latestSetoran ? esc(formatDate(latestSetoran.tanggal)) : "—") + '</strong></div>' +
+      '<div class="rhs-profile-stat"><span>Ujian terakhir</span><strong>' + (latestExam ? esc(formatDate(latestExam.tanggal)) : "—") + '</strong></div></div>' +
+      '<div class="flex flex-wrap gap-2 mt-5"><button type="button" id="rhs-student-open-report" class="canva-button px-4 text-xs">Buka rapor santri</button>' +
+      (window.currentUser && window.currentUser.role === "Admin" ? '<button type="button" id="rhs-student-edit" class="btn-outline px-4 text-xs">Edit identitas</button>' : '') + '</div>' +
+      '<div class="border-t border-stone-100 mt-5 pt-4"><h4 class="font-bold text-sm text-stone-800 mb-3">Riwayat pembelajaran terbaru</h4>' +
+      (timeline || '<p class="text-xs text-stone-500 py-4">Belum ada riwayat pembelajaran.</p>') + '</div>';
+    detail.classList.remove("hidden");
+    detail.scrollIntoView({behavior:"smooth",block:"start"});
+    $("rhs-close-student-detail")?.addEventListener("click",()=>detail.classList.add("hidden"));
+    $("rhs-student-open-report")?.addEventListener("click",()=>{
+      const nav=$("nav-laporan"); if(nav) nav.click();
+      setTimeout(()=>{
+        const select=$("laporan-siswa");
+        if(select && student.id && Array.from(select.options).some(o=>o.value===String(student.id))){
+          select.value=String(student.id);select.dispatchEvent(new Event("change",{bubbles:true}));
+        }
+        if(typeof window.goReportSection==="function") window.goReportSection("section-rapor-santri","lap-1");
+      },120);
+    });
+    $("rhs-student-edit")?.addEventListener("click",()=>{
+      if(typeof window.openProfileModal==="function") window.openProfileModal("student",student);
+    });
+  }
+  function buildMobileMoreMenu() {
+    const panel=$("rhs-mobile-more-panel");
+    const trigger=$("nav-bottom-more");
+    if(!panel||!trigger||panel.dataset.bound==="1") return;
+    panel.dataset.bound="1";
+    const isAdmin=!!(window.currentUser&&window.currentUser.role!=="Guru");
+    const options=[
+      {label:"Presensi roster",icon:"calendar-check",action:()=>{ $("nav-input")?.click();setTimeout(()=>$("mode-roster-btn")?.click(),80); }},
+      {label:"Kalender & agenda",icon:"calendar",action:()=>$("nav-agenda")?.click()},
+      ...(isAdmin?[{label:"Administrasi",icon:"settings",action:()=>$("nav-guru")?.click()}]:[]),
+      {label:"Panduan",icon:"circle-help",action:()=>($("admin-help-btn")||$("input-help-btn")||$("laporan-help-btn"))?.click()}
+    ];
+    panel.innerHTML=options.map((item,index)=>
+      '<button type="button" role="menuitem" class="rhs-more-item" data-index="' + index + '"><i data-lucide="' + item.icon + '" style="width:17px;height:17px"></i><span>' + item.label + '</span></button>'
+    ).join("");
+    panel.querySelectorAll("button").forEach(button=>{
+      button.addEventListener("click",()=>{
+        panel.classList.add("hidden");trigger.setAttribute("aria-expanded","false");
+        options[Number(button.dataset.index)]?.action();
+      });
+    });
+    trigger.addEventListener("click",()=>{
+      const open=panel.classList.toggle("hidden");
+      trigger.setAttribute("aria-expanded",String(!open));
+      trigger.classList.toggle("is-open",!open);
+    });
+    document.addEventListener("click",event=>{
+      if(!panel.contains(event.target)&&!trigger.contains(event.target)){
+        panel.classList.add("hidden");trigger.setAttribute("aria-expanded","false");trigger.classList.remove("is-open");
+      }
+    });
+    if(window.lucide)window.lucide.createIcons();
+  }
+    function improveEmptyAndLoadingStates() {
     document.querySelectorAll("button").forEach(button => {
       if (!button.getAttribute("aria-label") && button.title) button.setAttribute("aria-label", button.title);
     });
@@ -137,6 +343,8 @@
       window.render = function () {
         const result = original.apply(this, arguments);
         renderRecentActivity();
+        renderStudentDirectory();
+        renderStudentDirectory();
         if (window.lucide) window.lucide.createIcons();
         return result;
       };
@@ -145,11 +353,14 @@
   function initialize() {
     document.documentElement.dataset.rhsDesign = "professional-v1";
     updateNavigationLabels();
+    ensureStudentView();
     insertPageHeadings();
     addRecentActivityRegion();
     improveEmptyAndLoadingStates();
+    buildMobileMoreMenu();
     wrapRender();
     window.addEventListener("rhs:data-loaded", renderRecentActivity);
+    window.addEventListener("rhs:data-loaded", renderStudentDirectory);
     window.addEventListener("pageshow", () => { updateTodayLabels(); renderRecentActivity(); });
     window.addEventListener("online", () => {
       const badge = $("dash-connection-label");
@@ -160,6 +371,7 @@
       if (badge) badge.textContent = "Offline";
     });
     renderRecentActivity();
+    renderStudentDirectory();
     if (window.lucide) window.lucide.createIcons();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initialize);
