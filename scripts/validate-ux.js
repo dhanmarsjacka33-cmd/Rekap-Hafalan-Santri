@@ -43,7 +43,7 @@ assert(app.includes("'view-santri'"), "app navigation must register view-santri"
 assert(ux.includes("function ensureStudentView()"), "student workspace view must be created");
 assert(ux.includes("function renderStudentDirectory()"), "student directory renderer missing");
 assert(ux.includes("function renderStudentDetail(student)"), "student profile detail renderer missing");
-assert(ux.includes('window.currentUser.role!=="Guru"'), "mobile more menu must be role-aware");
+assert(ux.includes('window.currentUser.role==="Admin"'), "mobile more menu must be role-aware");
 assert(ux.includes("function renderConnectionState()"), "backend connection-state indicator missing");
 assert(ux.includes('window.addEventListener("rhs:data-load-failed"'), "backend load failure state must be handled");
 
