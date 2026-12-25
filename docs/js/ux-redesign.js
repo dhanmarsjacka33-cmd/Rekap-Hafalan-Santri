@@ -10,8 +10,6 @@
   const pageInfo = {
     "view-input": { kicker:"KEGIATAN HARIAN", title:"Kegiatan Pembelajaran", subtitle:"Catat setoran, pembelajaran Iqra, dan presensi dari satu alur kerja." },
     "view-laporan": { kicker:"EVALUASI AKADEMIK", title:"Laporan & Evaluasi", subtitle:"Telusuri perkembangan santri, nilai, rapor, dan rekap pembelajaran." },
-    "view-agenda": { kicker:"JADWAL LEMBAGA", title:"Kalender & Agenda", subtitle:"Pantau jadwal kegiatan, ujian, dan agenda pembelajaran." },
-    "view-guru": { kicker:"PENGELOLAAN LEMBAGA", title:"Administrasi", subtitle:"Kelola data santri, Halaqah, akun, dan pemeriksaan sistem." }
   };
   const textNode = (button, text) => {
     if (!button) return;
@@ -459,14 +457,10 @@
       const studentView = $("view-santri");
       if (studentView && !studentView.classList.contains("hidden")) renderStudentDirectory();
     });
-    window.addEventListener("pageshow", () => { updateTodayLabels(); renderRecentActivity(); });
-    window.addEventListener("online", () => {
-      const badge = $("dash-connection-label");
-      if (badge) badge.textContent = "Online";
-    });
-    window.addEventListener("offline", () => {
-      const badge = $("dash-connection-label");
-      if (badge) badge.textContent = "Offline";
+    window.addEventListener("pageshow", () => {
+      updateTodayLabels();
+      renderRecentActivity();
+      renderConnectionState();
     });
     renderRecentActivity();
     renderConnectionState();
