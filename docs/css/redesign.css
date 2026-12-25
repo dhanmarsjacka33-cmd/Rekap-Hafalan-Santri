@@ -1,3 +1,7 @@
+.mobile-nav { display:none!important; }
+@media (max-width:768px) {
+  body.rhs-authenticated .mobile-nav { display:flex!important; }
+}
 /* =========================================================
    REKAP HAFALAN SANTRI — PROFESSIONAL UX DESIGN SYSTEM
    Mobile-first progressive enhancement. Existing IDs/flows
@@ -182,28 +186,28 @@ body { font-feature-settings:"ss01" on; }
   #view-guru > section:first-child .grid { gap:8px!important; }
   #view-guru > section:first-child .grid button { min-height:78px!important;font-size:12px; }
   #view-guru section.canva-card { padding:15px!important; }
-  #main-ui .mobile-nav {
+  .mobile-nav {
     display:flex!important;justify-content:space-around;gap:2px!important;
     padding:7px 6px calc(7px + env(safe-area-inset-bottom))!important;
     background:rgba(255,255,255,.96)!important;border-top:1px solid #e1e9e2!important;
     box-shadow:0 -8px 28px rgba(24,55,41,.09)!important;backdrop-filter:blur(16px);
   }
-  #main-ui .mobile-nav .nav-bottom-btn {
+  .mobile-nav .nav-bottom-btn {
     flex:1;min-width:0;min-height:52px!important;gap:4px!important;
     border-radius:12px;padding:5px 2px!important;background:transparent;
     color:#8a978f!important;font-size:10px;transition:background .15s,color .15s;
   }
-  #main-ui .mobile-nav .nav-bottom-btn[aria-current="page"] {
+  .mobile-nav .nav-bottom-btn[aria-current="page"] {
     color:var(--rhs-forest)!important;background:#edf5ee!important;
   }
-  #main-ui .mobile-nav .nav-bottom-btn span { font-size:10px!important;font-weight:700; }
-  #main-ui .mobile-nav .nav-bottom-btn svg { width:20px!important;height:20px!important; }
+  .mobile-nav .nav-bottom-btn span { font-size:10px!important;font-weight:700; }
+  .mobile-nav .nav-bottom-btn svg { width:20px!important;height:20px!important; }
   #toast-container { bottom:calc(78px + env(safe-area-inset-bottom))!important; }
   .rhs-recent-activity { padding:15px!important; }
   .rhs-activity-date { font-size:9px; }
 }
 @media (min-width:769px) {
-  #main-ui .mobile-nav { display:none!important; }
+  .mobile-nav { display:none!important; }
   #main-ui .w-full.min-h-screen.pb-10 > .max-w-7xl { padding-top:22px; }
 }
 @media (prefers-reduced-motion:reduce) {
@@ -233,7 +237,7 @@ body { font-feature-settings:"ss01" on; }
 .rhs-more-item:hover,.rhs-more-item:focus-visible { background:#edf5ee;color:#153f35; }
 @media(max-width:768px) {
   #nav-bottom-presensi,#nav-bottom-agenda,#nav-bottom-admin { display:none!important; }
-  #main-ui .mobile-nav { position:fixed; }
+  .mobile-nav { position:fixed; }
   .rhs-student-card { padding:14px!important; }
   #rhs-student-detail { scroll-margin-top:15px; }
 }
