@@ -234,7 +234,6 @@ body { font-feature-settings:"ss01" on; }
 @media(max-width:768px) {
   #nav-bottom-presensi,#nav-bottom-agenda,#nav-bottom-admin { display:none!important; }
   #main-ui .mobile-nav { position:fixed; }
-  .rhs-mobile-more-panel { display:block; }
   .rhs-student-card { padding:14px!important; }
   #rhs-student-detail { scroll-margin-top:15px; }
 }
