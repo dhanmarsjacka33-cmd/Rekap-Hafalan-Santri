@@ -176,7 +176,9 @@
       return String(record.nama_santri || record.nama || "").trim().toLocaleLowerCase("id") ===
         String(student.nama || "").trim().toLocaleLowerCase("id") &&
         String(record.halaqah || "").trim().toLocaleLowerCase("id") ===
-        String(student.halaqah || "").trim().toLocaleLowerCase("id");
+        String(student.halaqah || "").trim().toLocaleLowerCase("id") &&
+        String(record.kelas || "").trim().toLocaleLowerCase("id") ===
+        String(student.kelas || "").trim().toLocaleLowerCase("id");
     }).sort((a,b) => new Date(b.tanggal || 0).getTime() - new Date(a.tanggal || 0).getTime());
   }
   function studentProgram(student) {
@@ -297,8 +299,10 @@
   function buildMobileMoreMenu() {
     const panel=$("rhs-mobile-more-panel");
     const trigger=$("nav-bottom-more");
-    if(!panel||!trigger||panel.dataset.bound==="1") return;
-    panel.dataset.bound="1";
+    if(!panel||!trigger) return;
+    const roleTag = window.currentUser ? String(window.currentUser.role || "User") : "Unknown";
+    if(panel.dataset.role === roleTag) return;
+    panel.dataset.role = roleTag;
     const isAdmin=!!(window.currentUser&&window.currentUser.role!=="Guru");
     const options=[
       {label:"Presensi roster",icon:"calendar-check",action:()=>{ $("nav-input")?.click();setTimeout(()=>$("mode-roster-btn")?.click(),80); }},
@@ -315,16 +319,19 @@
         options[Number(button.dataset.index)]?.action();
       });
     });
-    trigger.addEventListener("click",()=>{
-      const open=panel.classList.toggle("hidden");
-      trigger.setAttribute("aria-expanded",String(!open));
-      trigger.classList.toggle("is-open",!open);
-    });
-    document.addEventListener("click",event=>{
-      if(!panel.contains(event.target)&&!trigger.contains(event.target)){
-        panel.classList.add("hidden");trigger.setAttribute("aria-expanded","false");trigger.classList.remove("is-open");
-      }
-    });
+    if(trigger.dataset.bound !== "1") {
+      trigger.dataset.bound = "1";
+      trigger.addEventListener("click",()=>{
+        const open=panel.classList.toggle("hidden");
+        trigger.setAttribute("aria-expanded",String(!open));
+        trigger.classList.toggle("is-open",!open);
+      });
+      document.addEventListener("click",event=>{
+        if(!panel.contains(event.target)&&!trigger.contains(event.target)){
+          panel.classList.add("hidden");trigger.setAttribute("aria-expanded","false");trigger.classList.remove("is-open");
+        }
+      });
+    }
     if(window.lucide)window.lucide.createIcons();
   }
     function improveEmptyAndLoadingStates() {
@@ -344,7 +351,6 @@
         const result = original.apply(this, arguments);
         renderRecentActivity();
         renderStudentDirectory();
-        renderStudentDirectory();
         if (window.lucide) window.lucide.createIcons();
         return result;
       };
@@ -354,11 +360,21 @@
     document.documentElement.dataset.rhsDesign = "professional-v1";
     updateNavigationLabels();
     ensureStudentView();
+    $("nav-santri")?.addEventListener("click", renderStudentDirectory);
     insertPageHeadings();
     addRecentActivityRegion();
     improveEmptyAndLoadingStates();
     buildMobileMoreMenu();
     wrapRender();
+    if (typeof window.applyRole === "function" && !window.__rhsUxApplyRoleWrapped) {
+      const originalApplyRole = window.applyRole;
+      window.__rhsUxApplyRoleWrapped = true;
+      window.applyRole = function () {
+        const result = originalApplyRole.apply(this, arguments);
+        buildMobileMoreMenu();
+        return result;
+      };
+    }
     window.addEventListener("rhs:data-loaded", renderRecentActivity);
     window.addEventListener("rhs:data-loaded", renderStudentDirectory);
     window.addEventListener("pageshow", () => { updateTodayLabels(); renderRecentActivity(); });
