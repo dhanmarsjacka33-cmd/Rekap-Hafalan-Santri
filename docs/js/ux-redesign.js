@@ -306,8 +306,10 @@
     const isAdmin=!!(window.currentUser&&window.currentUser.role!=="Guru");
     const options=[
       {label:"Presensi roster",icon:"calendar-check",action:()=>{ $("nav-input")?.click();setTimeout(()=>$("mode-roster-btn")?.click(),80); }},
-      {label:"Kalender & agenda",icon:"calendar",action:()=>$("nav-agenda")?.click()},
-      ...(isAdmin?[{label:"Administrasi",icon:"settings",action:()=>$("nav-guru")?.click()}]:[]),
+      ...(isAdmin?[
+        {label:"Kalender & agenda",icon:"calendar",action:()=>$("nav-agenda")?.click()},
+        {label:"Administrasi",icon:"settings",action:()=>$("nav-guru")?.click()}
+      ]:[]),
       {label:"Panduan",icon:"circle-help",action:()=>($("admin-help-btn")||$("input-help-btn")||$("laporan-help-btn"))?.click()}
     ];
     panel.innerHTML=options.map((item,index)=>
