@@ -37,10 +37,14 @@ Program historis pada transaksi lama tidak diisi hanya berdasarkan program Halaq
 
 1. Buka **Manajemen Halaqah**.
 2. Edit setiap Halaqah aktif dan tetapkan jenis program **Tahfidz** atau **Tahsin / Iqra**. Halaqah lama yang belum memiliki program akan ditandai sebagai belum ditentukan.
-3. Periksa bagian **Rekap UTS dan UAS**. Catatan lama berlabel umum `Ujian Tahsin/Iqra` tampil dalam bagian verifikasi. Admin harus melihat arsip ujian untuk menentukan UTS atau UAS sebelum menyimpan klasifikasi.
+3. Buka bagian **Rekap UTS dan UAS**, lalu pilih **Klasifikasikan otomatis semua ujian lama**. Sistem mengklasifikasikan massal semua catatan `ujian_semester` yang kategorinya belum dikenal dan dapat dicocokkan. Acuan UTS adalah 15 September–7 Oktober; acuan UAS adalah 25 November–15 Desember. Tanggal di antara/sekitar rentang mengikuti jarak terdekat, sehingga 9 Desember otomatis menjadi UAS. Untuk tanggal semester ganjil (Agustus–Desember), jarak maksimum dari rentang acuan adalah 45 hari. Program diambil dari snapshot Halaqah jika valid; jika kosong, program diambil dari `Master_Halaqah` berdasarkan ID atau nama unik. Tahun ajaran dan semester Ganjil hanya diisi jika sebelumnya kosong. Data yang tidak jelas tetap untuk pemeriksaan manual.
 4. Isi Tahun Ajaran dan Semester ketika mencatat ujian baru. Status penilaian dapat berupa `Sudah Dinilai`, `Belum Dinilai`, `Tidak Mengikuti`, atau `Dikecualikan`.
 
-## 5. Pemeriksaan setelah aktivasi
+## 5. Hasil klasifikasi ujian lama
+
+Sebelum perubahan, sistem membuat salinan penuh sheet `Database` bernama `Backup_Klasifikasi_Ujian_...`. Hasil per baris dan pengecualian dicatat pada sheet `Laporan_Klasifikasi_Ujian`. Data yang tidak memiliki tanggal layak, Halaqah yang tidak dapat dipastikan, program yang belum diatur, atau semester yang sudah tercatat sebagai Genap tidak diubah. Tombol klasifikasi massal hanya dapat digunakan oleh Admin.
+
+## 6. Pemeriksaan setelah aktivasi
 
 - Muat ulang aplikasi dan pastikan Admin dapat mengatur jenis program Halaqah.
 - Pastikan akun Guru hanya melihat Halaqah sesuai penugasannya.
