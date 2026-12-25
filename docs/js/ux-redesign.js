@@ -168,18 +168,39 @@
       button.classList.toggle("active", (button.dataset.status || "") === status);
     });
   }
-  function studentRecords(student) {
-    const rows = Array.isArray(window.records) ? window.records : [];
-    const id = String(student.id || "");
-    return rows.filter(record => {
-      if (record.santri_id) return !!id && String(record.santri_id) === id;
-      return String(record.nama_santri || record.nama || "").trim().toLocaleLowerCase("id") ===
-        String(student.nama || "").trim().toLocaleLowerCase("id") &&
-        String(record.halaqah || "").trim().toLocaleLowerCase("id") ===
-        String(student.halaqah || "").trim().toLocaleLowerCase("id") &&
-        String(record.kelas || "").trim().toLocaleLowerCase("id") ===
-        String(student.kelas || "").trim().toLocaleLowerCase("id");
-    }).sort((a,b) => new Date(b.tanggal || 0).getTime() - new Date(a.tanggal || 0).getTime());
+  function buildStudentActivityIndex() {
+    const byId = new Map();
+    const byLegacy = new Map();
+    (Array.isArray(window.records) ? window.records : []).forEach(record => {
+      if (!record) return;
+      const id = String(record.santri_id || "").trim();
+      const name = String(record.nama_santri || record.nama || "").trim().toLocaleLowerCase("id");
+      const hall = String(record.halaqah || "").trim().toLocaleLowerCase("id");
+      const klass = String(record.kelas || "").trim().toLocaleLowerCase("id");
+      const key = [name, hall, klass].join("|");
+      const target = id ? byId : byLegacy;
+      const mapKey = id || key;
+      if (!mapKey || mapKey === "||") return;
+      if (!target.has(mapKey)) target.set(mapKey, []);
+      target.get(mapKey).push(record);
+    });
+    const sortGroups = map => map.forEach(rows =>
+      rows.sort((a,b) => new Date(b.tanggal || 0).getTime() - new Date(a.tanggal || 0).getTime())
+    );
+    sortGroups(byId);
+    sortGroups(byLegacy);
+    return { byId, byLegacy };
+  }
+  function studentRecords(student, index) {
+    const activityIndex = index || buildStudentActivityIndex();
+    const id = String(student.id || "").trim();
+    if (id && activityIndex.byId.has(id)) return activityIndex.byId.get(id);
+    const legacyKey = [
+      String(student.nama || "").trim().toLocaleLowerCase("id"),
+      String(student.halaqah || "").trim().toLocaleLowerCase("id"),
+      String(student.kelas || "").trim().toLocaleLowerCase("id")
+    ].join("|");
+    return activityIndex.byLegacy.get(legacyKey) || [];
   }
   function studentProgram(student) {
     if (typeof window.getHalaqahProgram === "function") return window.getHalaqahProgram(student) || "";
@@ -216,6 +237,7 @@
     const programFilter = $("rhs-santri-program")?.value || "";
     const hallFilter = hallSelect?.value || "";
     const classFilter = classSelect?.value || "";
+    const activityIndex = buildStudentActivityIndex();
     const filtered = students.filter(student => {
       const status = String(student.status || "Aktif").trim().toLocaleLowerCase("id");
       if (activeStudentStatus && status !== activeStudentStatus.toLocaleLowerCase("id")) return false;
@@ -233,7 +255,7 @@
       return;
     }
     list.innerHTML = filtered.map(student => {
-      const activity = studentRecords(student);
+      const activity = studentRecords(student, activityIndex);
       const latest = activity[0];
       const program = studentProgram(student);
       const latestType = latest ? studentActivityDescription(latest) : "Belum ada catatan aktivitas";
@@ -257,7 +279,7 @@
   function renderStudentDetail(student) {
     const detail = $("rhs-student-detail");
     if (!detail) return;
-    const rows = studentRecords(student);
+    const rows = studentRecords(student, buildStudentActivityIndex());
     const program = studentProgram(student);
     const latestSetoran = rows.find(r => r.tipe === "setoran_kehadiran");
     const latestExam = rows.find(r => r.tipe === "ujian_semester");
@@ -352,7 +374,8 @@
       window.render = function () {
         const result = original.apply(this, arguments);
         renderRecentActivity();
-        renderStudentDirectory();
+        const studentView = $("view-santri");
+        if (studentView && !studentView.classList.contains("hidden")) renderStudentDirectory();
         if (window.lucide) window.lucide.createIcons();
         return result;
       };
@@ -378,7 +401,10 @@
       };
     }
     window.addEventListener("rhs:data-loaded", renderRecentActivity);
-    window.addEventListener("rhs:data-loaded", renderStudentDirectory);
+    window.addEventListener("rhs:data-loaded", () => {
+      const studentView = $("view-santri");
+      if (studentView && !studentView.classList.contains("hidden")) renderStudentDirectory();
+    });
     window.addEventListener("pageshow", () => { updateTodayLabels(); renderRecentActivity(); });
     window.addEventListener("online", () => {
       const badge = $("dash-connection-label");
@@ -389,7 +415,6 @@
       if (badge) badge.textContent = "Offline";
     });
     renderRecentActivity();
-    renderStudentDirectory();
     if (window.lucide) window.lucide.createIcons();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initialize);
