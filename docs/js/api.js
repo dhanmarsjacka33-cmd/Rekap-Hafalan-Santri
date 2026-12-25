@@ -82,6 +82,7 @@ window.dataSdk = {
   getAuditLogs: () => gasCall('getAuditLogs'),
   getUsers: () => gasCall('getUsers'),
   getTeacherAccess: () => gasCall('getTeacherAccess'),
+  classifyLegacyExamsAuto: () => gasCall('classifyLegacyExamsAuto'),
   grantTeacherAccess: (d) => gasCall('grantTeacherAccess', d),
   revokeTeacherAccess: (d) => gasCall('revokeTeacherAccess', d),
   createUser: (d) => gasCall('createUser', d).then(r => { if (r.isOk) refreshData(); return r; }),
