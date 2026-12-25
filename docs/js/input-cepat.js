@@ -263,22 +263,29 @@ function renderInputCepat() {
       showToast('Posisi hafalan terakhir disalin. Silakan periksa kembali sebelum menyimpan.');
     });
 
+    let formInitStage = 'memeriksa formulir';
     try {
     const form = card.querySelector('.quick-form');
     if (form) {
-form.querySelector('.btn-cancel-form').addEventListener('click', () => {
+formInitStage = 'memasang tombol tutup';
+const cancelButton = form.querySelector('.btn-cancel-form');
+if (!cancelButton) throw new Error('Tombol Tutup tidak ditemukan pada template formulir.');
+cancelButton.addEventListener('click', () => {
   expandedQuickStudentId = '';
   renderInputCepat();
 });
+formInitStage = 'memeriksa kolom formulir';
 const juzSel = card.querySelector('.fm-juz');
 const surahSel = card.querySelector('.fm-surah');
 const tipeSel = card.querySelector('.fm-tipe');
 const ayatInp = card.querySelector('.fm-ayat');
+if (!juzSel || !surahSel || !tipeSel || !ayatInp) throw new Error('Kolom utama formulir tidak lengkap.');
 
 function populateJuzSelect() {
   juzSel.innerHTML = '<option value="">Pilih Juz</option>';
   for (let j = 30; j >= 1; j--) juzSel.innerHTML += `<option value="${j}">Juz ${j}</option>`;
 }
+formInitStage = 'menyiapkan pilihan Juz/Jilid';
 populateJuzSelect();
 updateQuickFormType_();
 
@@ -345,6 +352,7 @@ function updateQuickFormType_() {
 }
 tipeSel.addEventListener('change', updateQuickFormType_);
 
+formInitStage = 'mengisi posisi hafalan terakhir';
 if (lastSetoran) {
   prefillQuickCard(card, lastSetoran);
 } else if (quickDefaultJuz) {
@@ -352,6 +360,7 @@ if (lastSetoran) {
   juzSel.dispatchEvent(new Event('change'));
 }
 
+formInitStage = 'menyesuaikan jenis program Halaqah';
 // Program Halaqah menjadi acuan modul input cepat.
 const studentProgram = typeof window.getHalaqahProgram === 'function'
   ? window.getHalaqahProgram(student)
@@ -368,7 +377,10 @@ if (studentProgram === 'Tahsin' || studentProgram === 'Tahfidz') {
   tipeSel.disabled = false;
 }
 
-card.querySelector('.btn-simpan').addEventListener('click', async event => {
+formInitStage = 'mengaktifkan tombol Simpan';
+const saveButton = card.querySelector('.btn-simpan');
+if (!saveButton) throw new Error('Tombol Simpan tidak ditemukan pada template formulir.');
+saveButton.addEventListener('click', async event => {
   const button = event.currentTarget;
   const tipe = tipeSel.value;
   const juz = juzSel.value;
@@ -467,18 +479,33 @@ card.querySelector('.btn-simpan').addEventListener('click', async event => {
 
 
     } catch (formError) {
-      console.error('[Input Cepat] Formulir santri gagal diinisialisasi:', student.nama, formError);
+      const errorMessage = String(formError && formError.message || formError || 'Kesalahan tidak diketahui').slice(0, 180);
+      console.error('[Input Cepat] Formulir santri gagal pada tahap:', formInitStage, student.nama, formError);
       const openButton = card.querySelector('.btn-open-form');
       if (openButton) {
-        openButton.disabled = false;
-        openButton.textContent = 'Coba Buka Formulir';
-        openButton.setAttribute('aria-expanded', 'false');
+        const retryButton = openButton.cloneNode(true);
+        retryButton.disabled = false;
+        retryButton.textContent = 'Tutup & Coba Ulang';
+        retryButton.setAttribute('aria-expanded', 'true');
+        retryButton.addEventListener('click', () => {
+          expandedQuickStudentId = '';
+          renderInputCepat();
+          window.requestAnimationFrame(() => {
+            expandedQuickStudentId = studentKey;
+            renderInputCepat();
+          });
+        });
+        openButton.replaceWith(retryButton);
       }
       const quickHost = card.querySelector('.quick-form-host');
       if (quickHost) {
-        quickHost.innerHTML = '<p class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">Formulir belum dapat dibuka. Tombol santri lain tetap tersedia. Coba tutup lalu buka kembali formulir ini.</p>';
+        quickHost.innerHTML = '<p class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">Formulir belum dapat dibuka. Tombol santri lain tetap tersedia.</p>';
+        const detail = document.createElement('p');
+        detail.className = 'mt-2 text-xs text-rose-700';
+        detail.textContent = 'Tahap: ' + formInitStage + '. Detail: ' + errorMessage;
+        quickHost.appendChild(detail);
       }
-      if (typeof showToast === 'function') showToast('Formulir ' + (student.nama || 'santri') + ' gagal disiapkan. Daftar santri tetap tersedia.', true);
+      if (typeof showToast === 'function') showToast('Formulir ' + (student.nama || 'santri') + ' gagal disiapkan. Detail teknis ditampilkan pada kartu santri.', true);
     }
 
     fragment.appendChild(card);
