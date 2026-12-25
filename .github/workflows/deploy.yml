@@ -33,6 +33,9 @@ jobs:
           echo "Checking GAS backend source"
           node --check < gas-backend/Code.gs
 
+      - name: Validate UX integration
+        run: node scripts/validate-ux.js
+
       - name: Setup Pages
         uses: actions/configure-pages@v4
 
