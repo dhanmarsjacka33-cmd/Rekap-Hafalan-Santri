@@ -139,12 +139,18 @@
       '<div><label class="block text-xs font-semibold mb-1" for="rhs-santri-class">Kelas</label><select id="rhs-santri-class" class="field-input"><option value="">Semua Kelas</option></select></div>' +
       '<div class="sm:col-span-2 flex items-end gap-2"><div class="flex gap-2 flex-wrap" id="rhs-santri-status-filter"><button type="button" data-status="Aktif" class="chip active">Aktif</button><button type="button" data-status="Nonaktif" class="chip">Nonaktif</button><button type="button" data-status="" class="chip">Semua Status</button></div><button type="button" id="rhs-santri-reset" class="btn-outline text-xs px-3 ml-auto">Reset</button></div>' +
       '</div></section>' +
-      '<div class="flex items-center justify-between gap-3"><p id="rhs-santri-count" class="text-xs text-stone-500">Memuat daftar...</p><p class="text-[11px] text-stone-400">Pilih kartu untuk membuka profil.</p></div>' +
+      '<div class="flex items-center justify-between gap-3"><p id="rhs-santri-count" class="text-xs text-stone-500">Memuat daftar...</p><div class="flex items-center gap-2"><p class="text-[11px] text-stone-400 hidden sm:block">Pilih kartu untuk membuka profil.</p><button type="button" id="rhs-add-student" class="canva-button hidden px-3 text-xs">Tambah Santri</button></div></div>' +
       '<div id="rhs-student-directory" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>' +
       '<section id="rhs-student-detail" class="hidden canva-card rounded-2xl p-4 sm:p-6"></section>';
     anchor.parentElement.insertBefore(view, anchor);
     const inputIds = ["rhs-santri-search","rhs-santri-program","rhs-santri-hall","rhs-santri-class"];
     inputIds.forEach(id => $(id)?.addEventListener("input", renderStudentDirectory));
+    $("rhs-add-student")?.addEventListener("click", () => {
+      if (window.currentUser && window.currentUser.role === "Admin" && typeof window.openProfileModal === "function") {
+        window.openProfileModal("student");
+      }
+    });
+    updateDirectoryPermissions();
     $("rhs-santri-reset")?.addEventListener("click", () => {
       $("rhs-santri-search").value = "";
       $("rhs-santri-program").value = "";
@@ -161,6 +167,10 @@
     });
   }
   let activeStudentStatus = "Aktif";
+  function updateDirectoryPermissions() {
+    const addButton = $("rhs-add-student");
+    if (addButton) addButton.classList.toggle("hidden", !(window.currentUser && window.currentUser.role === "Admin"));
+  }
   function setStudentStatusFilter(status) {
     activeStudentStatus = status;
     $("rhs-santri-status-filter")?.querySelectorAll("button").forEach(button => {
@@ -330,7 +340,7 @@
     const roleTag = window.currentUser ? String(window.currentUser.role || "User") : "Unknown";
     if(panel.dataset.role === roleTag) return;
     panel.dataset.role = roleTag;
-    const isAdmin=!!(window.currentUser&&window.currentUser.role!=="Guru");
+    const isAdmin=!!(window.currentUser&&window.currentUser.role==="Admin");
     const options=[
       {label:"Presensi roster",icon:"calendar-check",action:()=>{ $("nav-input")?.click();setTimeout(()=>$("mode-roster-btn")?.click(),80); }},
       ...(isAdmin?[
@@ -444,6 +454,7 @@
       window.applyRole = function () {
         const result = originalApplyRole.apply(this, arguments);
         buildMobileMoreMenu();
+        updateDirectoryPermissions();
         return result;
       };
     }
