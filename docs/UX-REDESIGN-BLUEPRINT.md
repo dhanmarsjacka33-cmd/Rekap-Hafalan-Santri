@@ -54,6 +54,7 @@ Produk pembanding digunakan sebagai inspirasi pola interaksi, bukan sebagai klai
 ### Beranda
 - Hero dipadatkan dan hierarchy statistik diperjelas.
 - Panel Aktivitas Terbaru ditambahkan; sumbernya adalah catatan yang sudah ada.
+- Indikator membedakan jaringan offline, backend sedang dihubungi, data berhasil dimuat, dan backend gagal diakses.
 - Tautan ke Riwayat tersedia.
 - Panel Perlu Ditindaklanjuti dan Akses Cepat yang sudah ada dipertahankan.
 
