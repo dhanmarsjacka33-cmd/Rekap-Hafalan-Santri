@@ -616,7 +616,7 @@ function initAppData() {
 // NAVIGATION
 const navBtns = document.querySelectorAll('.nav-btn');
 const bottomNavBtns = document.querySelectorAll('.nav-bottom-btn');
-const views = ['view-dashboard', 'view-input', 'view-laporan', 'view-agenda', 'view-guru'];
+const views = ['view-dashboard', 'view-input', 'view-santri', 'view-laporan', 'view-agenda', 'view-guru'];
 
 function updateStudentSearchVisibility_() {
   const inputActive = !!byId('view-input') && !byId('view-input').classList.contains('hidden');
