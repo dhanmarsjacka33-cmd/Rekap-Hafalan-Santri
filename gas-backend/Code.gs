@@ -2109,12 +2109,15 @@ function autoClassifyLegacyExamsByDate_(username) {
         hall = matches[0];
       }
 
-      const snapshotProgram = String(row[ix.program] || '').trim();
-      const hallProgram = String(hall.program || '').trim();
-      const rawProgram = snapshotProgram || hallProgram;
-      const normalizedProgram = normalizeIdentityMigrationValue_(rawProgram);
-      const program = normalizedProgram === 'tahfidz' ? 'Tahfidz' :
-        (normalizedProgram === 'tahsin' || normalizedProgram === 'tahsin/iqra' || normalizedProgram === 'iqra') ? 'Tahsin' : '';
+      const canonicalProgram = function(value) {
+        const normalized = normalizeIdentityMigrationValue_(value);
+        if (normalized === 'tahfidz') return 'Tahfidz';
+        if (normalized === 'tahsin' || normalized === 'tahsin/iqra' || normalized === 'iqra') return 'Tahsin';
+        return '';
+      };
+      const snapshotProgram = canonicalProgram(row[ix.program]);
+      const hallProgram = canonicalProgram(hall.program);
+      const program = snapshotProgram || hallProgram;
       if (!program) {
         excluded.push({ row: i + 1, record: row, oldType: oldType, reason: 'Jenis Program Halaqah belum ditentukan atau tidak dikenali.' });
         continue;
@@ -2138,14 +2141,44 @@ function autoClassifyLegacyExamsByDate_(username) {
     }
 
     if (!classified.length) {
+      let reportSheetName = '';
+      if (excluded.length) {
+        reportSheetName = 'Laporan_Klasifikasi_Ujian';
+        let report = ss.getSheetByName(reportSheetName);
+        const reportHeaders = ['Waktu Proses', 'ID Proses', 'ID Catatan', 'Nama Santri', 'Tanggal Ujian', 'Halaqah', 'Kategori Lama', 'Jenis Program', 'Kategori Baru', 'Status', 'Keterangan'];
+        if (!report) {
+          report = ss.insertSheet(reportSheetName);
+          report.getRange(1, 1, 1, reportHeaders.length).setValues([reportHeaders]);
+          report.setFrozenRows(1);
+        } else {
+          ensureHeaders_(report, reportHeaders);
+        }
+        const currentHeaders = report.getRange(1, 1, 1, report.getLastColumn()).getValues()[0];
+        const runId = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss') + '_' + Utilities.getUuid().slice(0, 8);
+        const processedAt = new Date();
+        const reportRows = excluded.map(function(item) {
+          const row = item.record;
+          const values = [processedAt, runId, String(row[ix.id] || ''), String(row[ix.name] || ''),
+            row[ix.date], String(row[ix.hallName] || ''), item.oldType, String(row[ix.program] || ''),
+            '', 'Perlu pemeriksaan', item.reason];
+          const mapped = Array(currentHeaders.length).fill('');
+          reportHeaders.forEach(function(header, index) {
+            const targetIndex = headerIndex_(currentHeaders, header);
+            if (targetIndex >= 0) mapped[targetIndex] = values[index];
+          });
+          return mapped;
+        });
+        report.getRange(report.getLastRow() + 1, 1, reportRows.length, currentHeaders.length).setValues(reportRows);
+      }
+      const reasons = excluded.reduce(function(acc, item) {
+        const key = item.reason;
+        acc[key] = (acc[key] || 0) + 1;
+        return acc;
+      }, {});
       return ok({
         classified: 0, excluded: excluded.length, legacyCount: legacyCount,
         alreadyClassified: alreadyClassified, backupSheet: '',
-        reasons: excluded.reduce(function(acc, item) {
-          const key = item.reason;
-          acc[key] = (acc[key] || 0) + 1;
-          return acc;
-        }, {})
+        reportSheet: reportSheetName, reasons: reasons
       });
     }
 
