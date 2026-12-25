@@ -241,3 +241,37 @@ body { font-feature-settings:"ss01" on; }
   .rhs-student-card { padding:14px!important; }
   #rhs-student-detail { scroll-margin-top:15px; }
 }
+
+
+/* Input Cepat: keep roster actions visible and touchable after expanding a form. */
+#view-input #list-input-cepat .roster-card,
+#view-input #list-input-cepat .roster-card.sudah-setor {
+  pointer-events:auto!important;
+  opacity:1!important;
+}
+#view-input #list-input-cepat .roster-card > .mt-3.flex.gap-2 {
+  display:flex!important;
+  visibility:visible!important;
+  opacity:1!important;
+}
+#view-input #list-input-cepat .btn-open-form,
+#view-input #list-input-cepat .btn-salin,
+#view-input #list-input-cepat .quick-form .btn-cancel-form,
+#view-input #list-input-cepat .quick-form .btn-simpan {
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  visibility:visible!important;
+  opacity:1!important;
+  pointer-events:auto!important;
+  position:relative;
+  z-index:1;
+  min-height:46px!important;
+}
+#view-input #list-input-cepat .btn-open-form { flex:1 1 auto!important; }
+#view-input #list-input-cepat .btn-salin { flex:0 0 auto!important; }
+#view-input #list-input-cepat .quick-form { position:relative;z-index:0; }
+#view-input #list-input-cepat .quick-form > .flex.gap-2 {
+  display:flex!important;
+  visibility:visible!important;
+}
