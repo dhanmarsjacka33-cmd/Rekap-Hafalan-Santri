@@ -489,7 +489,7 @@
     const autoButton = $("rhs-auto-classify-legacy");
     if (autoButton) {
       autoButton.addEventListener("click", async () => {
-        const message = "Sistem akan mengklasifikasikan semua ujian lama yang dapat dicocokkan.\\n\\nUTS: paling dekat dengan 15 September–7 Oktober.\\nUAS: paling dekat dengan 25 November–15 Desember.\\nTanggal 9 Desember termasuk UAS.\\n\\nProgram diambil dari snapshot Halaqah, atau Master Halaqah jika snapshot kosong. Data yang tidak jelas tidak diubah. Backup Database akan dibuat.\\n\\nLanjutkan?";
+        const message = "Sistem akan mengklasifikasikan semua ujian lama yang dapat dicocokkan.\n\nUTS: paling dekat dengan 15 September–7 Oktober.\nUAS: paling dekat dengan 25 November–15 Desember.\nTanggal 9 Desember termasuk UAS.\n\nProgram diambil dari snapshot Halaqah, atau Master Halaqah jika snapshot kosong. Data yang tidak jelas tidak diubah. Backup Database akan dibuat.\n\nLanjutkan?";
         if (!confirm(message)) return;
         autoButton.disabled = true;
         autoButton.textContent = "Memproses klasifikasi...";
@@ -529,7 +529,7 @@
           if (typeof showToast === "function") showToast("Pilih kategori ujian yang sudah diverifikasi.", true);
           return;
         }
-        if (!confirm("Klasifikasikan catatan " + recordStudentLabel(record) + " sebagai " + newType + "?\\n\\nNilai dan tanggal tidak diubah.")) return;
+        if (!confirm("Klasifikasikan catatan " + recordStudentLabel(record) + " sebagai " + newType + "?\n\nNilai dan tanggal tidak diubah.")) return;
         button.disabled = true;
         try {
           const updated = Object.assign({}, record, {
