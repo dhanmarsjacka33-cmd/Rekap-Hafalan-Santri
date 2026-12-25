@@ -209,3 +209,32 @@ body { font-feature-settings:"ss01" on; }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important; }
 }
+
+/* Student directory and profile */
+.rhs-student-card { display:block;width:100%;border:1px solid #e1e9e2!important;transition:transform .16s,border-color .16s,box-shadow .16s; }
+.rhs-student-card:hover { transform:translateY(-2px);border-color:#b6d4bd!important;box-shadow:0 10px 24px rgba(21,63,53,.08)!important; }
+.rhs-student-status,.rhs-program-pill { display:inline-flex;align-items:center;white-space:nowrap;border-radius:999px;padding:5px 9px;font-size:10px;font-weight:800; }
+.rhs-student-status.is-active { background:#e7f4e9;color:#23613f; }
+.rhs-student-status.is-inactive { background:#f1f2f0;color:#6f7772; }
+.rhs-program-pill { background:#edf4ee;color:#315b43;border:1px solid #dfebe0; }
+.rhs-profile-stat { background:#f5f8f5;border:1px solid #e6eee6;border-radius:13px;padding:13px; }
+.rhs-profile-stat span { display:block;font-size:10px;color:#76837b;font-weight:700; }
+.rhs-profile-stat strong { display:block;font-size:17px;color:#253b30;margin-top:5px; }
+.rhs-timeline-item { position:relative;display:flex;gap:12px;padding:0 0 15px; }
+.rhs-timeline-item:before { content:"";position:absolute;left:4px;top:10px;bottom:-2px;width:1px;background:#dbe7dc; }
+.rhs-timeline-item:last-child:before { display:none; }
+.rhs-timeline-dot { flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#2d8061;margin-top:3px;z-index:1;box-shadow:0 0 0 4px #e7f2e8; }
+.rhs-mobile-more-panel {
+  position:absolute;right:10px;bottom:calc(100% + 9px);width:min(250px,calc(100vw - 24px));
+  background:#fff;border:1px solid #dfe8e0;border-radius:16px;padding:7px;
+  box-shadow:0 14px 40px rgba(20,50,36,.16);z-index:70;
+}
+.rhs-more-item { width:100%;display:flex;align-items:center;gap:12px;padding:12px;border-radius:10px;color:#34463a;font-size:13px;font-weight:650;text-align:left; }
+.rhs-more-item:hover,.rhs-more-item:focus-visible { background:#edf5ee;color:#153f35; }
+@media(max-width:768px) {
+  #nav-bottom-presensi,#nav-bottom-agenda,#nav-bottom-admin { display:none!important; }
+  #main-ui .mobile-nav { position:fixed; }
+  .rhs-mobile-more-panel { display:block; }
+  .rhs-student-card { padding:14px!important; }
+  #rhs-student-detail { scroll-margin-top:15px; }
+}
