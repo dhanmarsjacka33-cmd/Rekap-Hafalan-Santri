@@ -462,10 +462,18 @@
       return;
     }
     const isAdmin = !!(window.currentUser && window.currentUser.role === "Admin");
+    const batchPanel = isAdmin
+      ? '<div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 mb-3">' +
+        '<p class="text-xs text-emerald-950 mb-2"><b>Klasifikasi massal berdasarkan tanggal terdekat.</b> Acuan UTS: 15 September–7 Oktober. Acuan UAS: 25 November–15 Desember. Tanggal di antara/sekitar rentang mengikuti periode yang paling dekat; contoh 9 Desember masuk UAS. Program mengikuti snapshot Halaqah jika tersedia, atau Master Halaqah jika snapshot kosong.</p>' +
+        '<p class="text-[11px] text-emerald-900 mb-2">Pemeriksaan dibatasi pada semester ganjil (Agustus–Desember) dan maksimal 45 hari dari rentang acuan. Data dengan tanggal, Halaqah, atau program yang tidak dapat dipastikan tetap dibiarkan untuk pemeriksaan manual. Backup Database dibuat sebelum perubahan.</p>' +
+        '<button type="button" id="rhs-auto-classify-legacy" class="canva-button rounded-lg px-4 py-2 text-xs font-bold">Klasifikasikan otomatis semua ujian lama</button>' +
+        '</div>'
+      : '<p class="text-xs text-stone-600 mt-1 mb-3">Admin dapat mengklasifikasikan ujian lama secara massal berdasarkan tanggal terdekat dan program Halaqah.</p>';
     target.innerHTML =
-      '<div class="border-t border-amber-200 pt-4"><div class="font-bold text-amber-900">Ujian lama yang perlu diverifikasi (' + unknown.length + ')</div>' +
-      '<p class="text-xs text-stone-600 mt-1 mb-3">Kategori lama tidak otomatis dianggap UTS atau UAS. Admin perlu memeriksa bukti/periode sebelum memilih kategori baru.</p>' +
-      '<div class="space-y-2">' + unknown.map((r, index) => {
+      '<div class="border-t border-amber-200 pt-4"><div class="font-bold text-amber-900">Ujian lama yang belum terklasifikasi (' + unknown.length + ')</div>' +
+      batchPanel +
+      '<p class="text-xs text-stone-600 mt-1 mb-3">Baris yang tidak dapat dipastikan tetap ditampilkan di bawah ini. Klasifikasi manual hanya diperlukan untuk pengecualian tersebut.</p>' +
+      '<div class="space-y-2">' + unknown.map((r) => {
         const typeOptions = '<option value="">Pilih kategori setelah verifikasi</option>' +
           EXAM_TYPES.map(type => '<option value="' + escText(type) + '">' + escText(type) + '</option>').join("");
         return '<div class="grid grid-cols-1 md:grid-cols-[1fr_260px_auto] gap-2 items-center rounded-lg border border-amber-100 bg-white p-3">' +
@@ -474,9 +482,42 @@
           ' · Kategori lama: ' + escText(examTypeOf(r) || "Tidak diketahui") + '</div></div>' +
           (isAdmin
             ? '<select class="field-input legacy-exam-type" data-record-id="' + escText(r.__backendId) + '">' + typeOptions + '</select><button type="button" class="canva-button rounded-lg px-3 py-2 text-xs font-semibold save-legacy-exam" data-record-id="' + escText(r.__backendId) + '">Simpan klasifikasi</button>'
-            : '<div class="text-xs text-amber-800 md:col-span-2">Menunggu verifikasi admin.</div>') +
+            : '<div class="text-xs text-amber-800 md:col-span-2">Menunggu klasifikasi Admin.</div>') +
           '</div>';
       }).join("") + '</div></div>';
+
+    const autoButton = $("rhs-auto-classify-legacy");
+    if (autoButton) {
+      autoButton.addEventListener("click", async () => {
+        const message = "Sistem akan mengklasifikasikan semua ujian lama yang dapat dicocokkan.\\n\\nUTS: paling dekat dengan 15 September–7 Oktober.\\nUAS: paling dekat dengan 25 November–15 Desember.\\nTanggal 9 Desember termasuk UAS.\\n\\nProgram diambil dari snapshot Halaqah, atau Master Halaqah jika snapshot kosong. Data yang tidak jelas tidak diubah. Backup Database akan dibuat.\\n\\nLanjutkan?";
+        if (!confirm(message)) return;
+        autoButton.disabled = true;
+        autoButton.textContent = "Memproses klasifikasi...";
+        try {
+          if (!window.dataSdk || typeof window.dataSdk.classifyLegacyExamsAuto !== "function") {
+            throw new Error("Fitur klasifikasi massal belum tersedia. Pastikan api.js dan Code.gs terbaru sudah dipasang.");
+          }
+          const result = await window.dataSdk.classifyLegacyExamsAuto();
+          if (!result || !result.isOk) throw new Error(result && result.message || "Klasifikasi otomatis gagal.");
+          const reasonText = Object.keys(result.reasons || {}).map(key =>
+            key + ": " + result.reasons[key]
+          ).join("; ");
+          const summary = "Klasifikasi selesai. Berhasil: " + (result.classified || 0) +
+            "; perlu pemeriksaan: " + (result.excluded || 0) +
+            "; sudah terklasifikasi sebelumnya: " + (result.alreadyClassified || 0) +
+            (result.backupSheet ? "; backup: " + result.backupSheet : "") +
+            (reasonText ? ". Pengecualian: " + reasonText : "");
+          if (typeof refreshData === "function") await refreshData();
+          if (typeof showToast === "function") showToast(summary, !!(result.excluded && !result.classified));
+          else alert(summary);
+        } catch (errorObject) {
+          autoButton.disabled = false;
+          autoButton.textContent = "Coba klasifikasi otomatis lagi";
+          if (typeof showToast === "function") showToast(errorObject && errorObject.message || "Klasifikasi gagal.", true);
+          else alert(errorObject && errorObject.message || "Klasifikasi gagal.");
+        }
+      });
+    }
 
     target.querySelectorAll(".save-legacy-exam").forEach(button => {
       button.addEventListener("click", async () => {
@@ -488,7 +529,7 @@
           if (typeof showToast === "function") showToast("Pilih kategori ujian yang sudah diverifikasi.", true);
           return;
         }
-        if (!confirm("Klasifikasikan catatan " + recordStudentLabel(record) + " sebagai " + newType + "?\n\nPastikan kategori ini sesuai dengan arsip ujian. Nilai dan tanggal tidak diubah.")) return;
+        if (!confirm("Klasifikasikan catatan " + recordStudentLabel(record) + " sebagai " + newType + "?\\n\\nNilai dan tanggal tidak diubah.")) return;
         button.disabled = true;
         try {
           const updated = Object.assign({}, record, {
@@ -499,7 +540,7 @@
           const result = await window.dataSdk.update(updated, true);
           if (!result || !result.isOk) throw new Error(result && result.message || "Klasifikasi gagal disimpan.");
           if (typeof refreshData === "function") await refreshData();
-          if (typeof showToast === "function") showToast("Kategori ujian berhasil diperbarui dan tercatat di audit log.");
+          if (typeof showToast === "function") showToast("Kategori ujian berhasil diperbarui.");
         } catch (errorObject) {
           button.disabled = false;
           if (typeof showToast === "function") showToast(errorObject && errorObject.message || "Gagal memperbarui klasifikasi.", true);
