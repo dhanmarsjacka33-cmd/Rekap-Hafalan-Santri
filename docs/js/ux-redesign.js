@@ -468,6 +468,7 @@
       window.__rhsUxApplyRoleWrapped = true;
       window.applyRole = function () {
         const result = originalApplyRole.apply(this, arguments);
+        syncAppShellVisibility();
         buildMobileMoreMenu();
         updateDirectoryPermissions();
         return result;
