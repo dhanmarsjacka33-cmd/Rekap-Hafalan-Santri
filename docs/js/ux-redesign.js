@@ -17,6 +17,20 @@
     if (nodes.length) nodes[nodes.length - 1].textContent = " " + text;
     button.setAttribute("aria-label", text);
   };
+  function syncAppShellVisibility() {
+    const app = $("main-ui");
+    if (!app) return;
+    document.body.classList.toggle("rhs-authenticated", !app.classList.contains("hidden"));
+  }
+  function watchAppShellVisibility() {
+    const app = $("main-ui");
+    if (!app) return;
+    syncAppShellVisibility();
+    if (typeof MutationObserver !== "undefined") {
+      const observer = new MutationObserver(syncAppShellVisibility);
+      observer.observe(app, { attributes:true, attributeFilter:["class"] });
+    }
+  }
   function updateNavigationLabels() {
     textNode($("nav-dashboard"), "Beranda");
     textNode($("nav-input"), "Kegiatan");
@@ -440,6 +454,7 @@
   }
   function initialize() {
     document.documentElement.dataset.rhsDesign = "professional-v1";
+    watchAppShellVisibility();
     updateNavigationLabels();
     ensureStudentView();
     $("nav-santri")?.addEventListener("click", renderStudentDirectory);
