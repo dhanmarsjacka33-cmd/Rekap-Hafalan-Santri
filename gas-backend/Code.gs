@@ -1916,6 +1916,322 @@ function deleteKelas(data) {
 // ============================================================
 // API ROUTER
 // ============================================================
+
+// ============================================================
+// KLASIFIKASI OTOMATIS UJIAN LAMA BERDASARKAN TANGGAL TERDEKAT
+// - UTS: rentang acuan 15 Sep s.d. 7 Okt
+// - UAS: rentang acuan 25 Nov s.d. 15 Des (termasuk 9 Des)
+// - Kandidat hanya semester ganjil (1 Agu s.d. 31 Des), maksimum
+//   45 hari dari rentang acuan terdekat.
+// - Program memakai snapshot transaksi bila valid; jika kosong,
+//   memakai program Master_Halaqah yang terhubung secara unik.
+// - Backup penuh Database dibuat sebelum satu pun klasifikasi diubah.
+// ============================================================
+
+function parseLegacyExamDateParts_(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) {
+    return { year: value.getFullYear(), month: value.getMonth() + 1, day: value.getDate() };
+  }
+  const text = String(value == null ? '' : value).trim();
+  if (!text) return null;
+
+  let match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (match) return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+
+  // Format tanggal Indonesia: DD/MM/YYYY, DD-MM-YYYY, atau DD.MM.YYYY.
+  match = text.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+  if (match) return { year: Number(match[3]), month: Number(match[2]), day: Number(match[1]) };
+
+  const parsed = new Date(text);
+  if (!isNaN(parsed.getTime())) {
+    return { year: parsed.getFullYear(), month: parsed.getMonth() + 1, day: parsed.getDate() };
+  }
+  return null;
+}
+
+function classifyLegacyExamPeriodByNearestDate_(parts) {
+  if (!parts || parts.year < 2000 || parts.month < 1 || parts.month > 12 ||
+      parts.day < 1 || parts.day > 31) return { period: '', reason: 'Tanggal tidak valid atau kosong.' };
+
+  // Pembatas semester ganjil mencegah tanggal semester genap ikut dipaksa.
+  if (parts.month < 8 || parts.month > 12) {
+    return { period: '', reason: 'Tanggal berada di luar rentang semester ganjil (Agustus–Desember).' };
+  }
+
+  const dayNumber = Math.floor(Date.UTC(parts.year, parts.month - 1, parts.day) / 86400000);
+  const dayInMonth = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  if (dayInMonth.getUTCFullYear() !== parts.year ||
+      dayInMonth.getUTCMonth() + 1 !== parts.month ||
+      dayInMonth.getUTCDate() !== parts.day) {
+    return { period: '', reason: 'Tanggal kalender tidak valid.' };
+  }
+
+  const utsStart = Math.floor(Date.UTC(parts.year, 8, 15) / 86400000);
+  const utsEnd = Math.floor(Date.UTC(parts.year, 9, 7) / 86400000);
+  const uasStart = Math.floor(Date.UTC(parts.year, 10, 25) / 86400000);
+  const uasEnd = Math.floor(Date.UTC(parts.year, 11, 15) / 86400000);
+
+  const distanceToRange = function(start, end) {
+    if (dayNumber < start) return start - dayNumber;
+    if (dayNumber > end) return dayNumber - end;
+    return 0;
+  };
+  const utsDistance = distanceToRange(utsStart, utsEnd);
+  const uasDistance = distanceToRange(uasStart, uasEnd);
+  const nearestDistance = Math.min(utsDistance, uasDistance);
+  if (nearestDistance > 45) {
+    return { period: '', reason: 'Tanggal terlalu jauh dari periode acuan UTS maupun UAS.' };
+  }
+  if (utsDistance === uasDistance) {
+    return { period: '', reason: 'Jarak ke periode UTS dan UAS sama; perlu pemeriksaan.' };
+  }
+  return {
+    period: utsDistance < uasDistance ? 'UTS' : 'UAS',
+    academicYear: parts.year + '/' + (parts.year + 1),
+    semester: 'Ganjil',
+    distanceDays: nearestDistance
+  };
+}
+
+function setLegacyExamColumnUpdates_(sheet, columnIndex, updates) {
+  if (columnIndex < 0 || !updates.length) return;
+  updates.sort(function(a, b) { return a.row - b.row; });
+  let start = 0;
+  while (start < updates.length) {
+    let end = start;
+    while (end + 1 < updates.length && updates[end + 1].row === updates[end].row + 1) end++;
+    const values = updates.slice(start, end + 1).map(function(item) { return [item.value]; });
+    sheet.getRange(updates[start].row, columnIndex + 1, values.length, 1).setValues(values);
+    start = end + 1;
+  }
+}
+
+function autoClassifyLegacyExamsByDate_(username) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    ensureAllSheets();
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const db = ss.getSheetByName(SHEET_NAME);
+    const hallSheet = ss.getSheetByName(SH_MASTER_HALAQAH);
+    if (!db || db.getLastRow() < 2) return err('Database belum memiliki catatan ujian.');
+
+    const data = db.getDataRange().getValues();
+    const headers = data[0] || [];
+    const ix = {
+      id: headerIndex_(headers, 'ID'),
+      name: headerIndex_(headers, 'Nama Santri'),
+      hallName: headerIndex_(headers, 'Halaqah'),
+      date: headerIndex_(headers, 'Tanggal'),
+      examType: headerIndex_(headers, 'Surah'),
+      activityType: headerIndex_(headers, 'Tipe'),
+      hallId: headerIndex_(headers, 'Halaqah ID'),
+      program: headerIndex_(headers, 'Jenis Program'),
+      academicYear: headerIndex_(headers, 'Tahun Ajaran'),
+      semester: headerIndex_(headers, 'Semester'),
+      period: headerIndex_(headers, 'Periode')
+    };
+    const required = ['id', 'name', 'hallName', 'date', 'examType', 'activityType', 'hallId', 'program', 'academicYear', 'semester', 'period'];
+    const missing = required.filter(function(key) { return ix[key] < 0; });
+    if (missing.length) return err('Kolom Database belum lengkap: ' + missing.join(', ') + '. Perbarui backend dan jalankan migrasi akademik terlebih dahulu.');
+
+    const hallRows = hallSheet && hallSheet.getLastRow() > 1 ? hallSheet.getDataRange().getValues() : [];
+    const hallHeaders = hallRows[0] || [];
+    const hId = headerIndex_(hallHeaders, 'ID');
+    const hName = headerIndex_(hallHeaders, 'Nama');
+    const hProgram = headerIndex_(hallHeaders, 'Jenis Program');
+    const hallsById = new Map();
+    const hallsByName = new Map();
+    hallRows.slice(1).forEach(function(row) {
+      const id = String(hId >= 0 ? row[hId] || '' : '').trim();
+      const name = normalizeIdentityMigrationValue_(hName >= 0 ? row[hName] || '' : '');
+      const hall = {
+        id: id,
+        nama: String(hName >= 0 ? row[hName] || '' : ''),
+        program: String(hProgram >= 0 ? row[hProgram] || '' : '').trim()
+      };
+      if (id) hallsById.set(id, hall);
+      if (name) {
+        if (!hallsByName.has(name)) hallsByName.set(name, []);
+        hallsByName.get(name).push(hall);
+      }
+    });
+
+    const allowedTypes = ['UTS Tahfidz', 'UAS Tahfidz', 'UTS Tahsin/Iqra', 'UAS Tahsin/Iqra'];
+    const classified = [];
+    const excluded = [];
+    let legacyCount = 0;
+    let alreadyClassified = 0;
+
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      if (String(row[ix.activityType] || '').trim() !== 'ujian_semester') continue;
+      const oldType = String(row[ix.examType] || '').trim();
+      if (allowedTypes.indexOf(oldType) >= 0) {
+        alreadyClassified++;
+        continue;
+      }
+      legacyCount++;
+
+      const parts = parseLegacyExamDateParts_(row[ix.date]);
+      const periodResult = classifyLegacyExamPeriodByNearestDate_(parts);
+      if (!periodResult.period) {
+        excluded.push({ row: i + 1, record: row, oldType: oldType, reason: periodResult.reason });
+        continue;
+      }
+
+      const existingSemester = String(row[ix.semester] || '').trim();
+      const normalizedSemester = normalizeIdentityMigrationValue_(existingSemester);
+      if (normalizedSemester && normalizedSemester !== 'ganjil') {
+        excluded.push({ row: i + 1, record: row, oldType: oldType, reason: 'Kolom Semester sudah berisi "' + existingSemester + '", bukan Ganjil.' });
+        continue;
+      }
+
+      const hallId = String(row[ix.hallId] || '').trim();
+      const hallName = normalizeIdentityMigrationValue_(row[ix.hallName]);
+      let hall = null;
+      if (hallId) {
+        hall = hallsById.get(hallId) || null;
+        if (!hall) {
+          excluded.push({ row: i + 1, record: row, oldType: oldType, reason: 'Halaqah ID pada catatan tidak ditemukan di Master_Halaqah.' });
+          continue;
+        }
+      } else {
+        const matches = hallsByName.get(hallName) || [];
+        if (matches.length !== 1) {
+          excluded.push({
+            row: i + 1, record: row, oldType: oldType,
+            reason: matches.length > 1 ? 'Nama Halaqah cocok dengan lebih dari satu data; tidak ditebak.' : 'Halaqah tidak tercatat atau tidak ditemukan.'
+          });
+          continue;
+        }
+        hall = matches[0];
+      }
+
+      const snapshotProgram = String(row[ix.program] || '').trim();
+      const hallProgram = String(hall.program || '').trim();
+      const rawProgram = snapshotProgram || hallProgram;
+      const normalizedProgram = normalizeIdentityMigrationValue_(rawProgram);
+      const program = normalizedProgram === 'tahfidz' ? 'Tahfidz' :
+        (normalizedProgram === 'tahsin' || normalizedProgram === 'tahsin/iqra' || normalizedProgram === 'iqra') ? 'Tahsin' : '';
+      if (!program) {
+        excluded.push({ row: i + 1, record: row, oldType: oldType, reason: 'Jenis Program Halaqah belum ditentukan atau tidak dikenali.' });
+        continue;
+      }
+
+      const newType = periodResult.period + ' ' + (program === 'Tahfidz' ? 'Tahfidz' : 'Tahsin/Iqra');
+      classified.push({
+        row: i + 1,
+        id: String(row[ix.id] || ''),
+        name: String(row[ix.name] || ''),
+        date: row[ix.date],
+        hallName: String(row[ix.hallName] || hall.nama || ''),
+        oldType: oldType,
+        newType: newType,
+        program: program,
+        academicYear: String(row[ix.academicYear] || '').trim() || periodResult.academicYear,
+        semester: existingSemester || 'Ganjil',
+        period: periodResult.period,
+        distanceDays: periodResult.distanceDays
+      });
+    }
+
+    if (!classified.length) {
+      return ok({
+        classified: 0, excluded: excluded.length, legacyCount: legacyCount,
+        alreadyClassified: alreadyClassified, backupSheet: '',
+        reasons: excluded.reduce(function(acc, item) {
+          const key = item.reason;
+          acc[key] = (acc[key] || 0) + 1;
+          return acc;
+        }, {})
+      });
+    }
+
+    const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss');
+    const baseName = ('Backup_Klasifikasi_Ujian_' + stamp).slice(0, 95);
+    let backupName = baseName;
+    let suffix = 1;
+    while (ss.getSheetByName(backupName)) {
+      backupName = (baseName.slice(0, 90) + '_' + suffix++).slice(0, 99);
+    }
+    const backup = db.copyTo(ss);
+    backup.setName(backupName);
+
+    setLegacyExamColumnUpdates_(db, ix.examType, classified.map(function(item) { return { row: item.row, value: item.newType }; }));
+    setLegacyExamColumnUpdates_(db, ix.program, classified.map(function(item) { return { row: item.row, value: item.program }; }));
+    setLegacyExamColumnUpdates_(db, ix.academicYear, classified.map(function(item) { return { row: item.row, value: item.academicYear }; }));
+    setLegacyExamColumnUpdates_(db, ix.semester, classified.map(function(item) { return { row: item.row, value: item.semester }; }));
+    setLegacyExamColumnUpdates_(db, ix.period, classified.map(function(item) { return { row: item.row, value: item.period }; }));
+    SpreadsheetApp.flush();
+
+    const logName = 'Laporan_Klasifikasi_Ujian';
+    let logSheet = ss.getSheetByName(logName);
+    const logHeaders = ['Waktu Proses', 'ID Proses', 'ID Catatan', 'Nama Santri', 'Tanggal Ujian', 'Halaqah', 'Kategori Lama', 'Jenis Program', 'Kategori Baru', 'Status', 'Keterangan'];
+    if (!logSheet) {
+      logSheet = ss.insertSheet(logName);
+      logSheet.getRange(1, 1, 1, logHeaders.length).setValues([logHeaders]);
+      logSheet.setFrozenRows(1);
+    } else {
+      ensureHeaders_(logSheet, logHeaders);
+    }
+    const logValues = [];
+    const runId = stamp + '_' + Utilities.getUuid().slice(0, 8);
+    const processedAt = new Date();
+    classified.forEach(function(item) {
+      logValues.push([processedAt, runId, item.id, item.name, item.date, item.hallName, item.oldType,
+        item.program, item.newType, 'Otomatis diklasifikasikan',
+        'Periode ditentukan dari rentang tanggal terdekat; jarak ' + item.distanceDays + ' hari. Tahun ajaran/semester diisi hanya jika sebelumnya kosong.']);
+    });
+    excluded.forEach(function(item) {
+      const row = item.record;
+      logValues.push([processedAt, runId, String(row[ix.id] || ''), String(row[ix.name] || ''),
+        row[ix.date], String(row[ix.hallName] || ''), item.oldType, String(row[ix.program] || ''),
+        '', 'Perlu pemeriksaan', item.reason]);
+    });
+    const logCurrentHeaders = logSheet.getRange(1, 1, 1, logSheet.getLastColumn()).getValues()[0];
+    const logRows = logValues.map(function(values) {
+      const mapped = Array(logCurrentHeaders.length).fill('');
+      logHeaders.forEach(function(header, index) {
+        const targetIndex = headerIndex_(logCurrentHeaders, header);
+        if (targetIndex >= 0) mapped[targetIndex] = values[index];
+      });
+      return mapped;
+    });
+    if (logRows.length) {
+      logSheet.getRange(logSheet.getLastRow() + 1, 1, logRows.length, logCurrentHeaders.length).setValues(logRows);
+    }
+
+    const reasons = excluded.reduce(function(acc, item) {
+      const key = item.reason;
+      acc[key] = (acc[key] || 0) + 1;
+      return acc;
+    }, {});
+    if (username) {
+      logAuditAction_(username, 'Klasifikasi Ujian Otomatis',
+        classified.length + ' catatan diklasifikasikan; ' + excluded.length + ' perlu pemeriksaan; backup ' + backupName);
+    }
+
+    return ok({
+      classified: classified.length,
+      excluded: excluded.length,
+      legacyCount: legacyCount,
+      alreadyClassified: alreadyClassified,
+      backupSheet: backupName,
+      reportSheet: logName,
+      runId: runId,
+      reasons: reasons
+    });
+  } catch (e) {
+    Logger.log('autoClassifyLegacyExamsByDate_: ' + e);
+    return err('Klasifikasi otomatis gagal: ' + String(e));
+  } finally {
+    try { lock.releaseLock(); } catch (ignored) {}
+  }
+}
+
+
 function routeApi(action, payload, sessionToken) {
   try {
     payload = payload || {};
@@ -2063,6 +2379,11 @@ function routeApi(action, payload, sessionToken) {
         return result;
       }
 
+      case 'classifyLegacyExamsAuto': {
+        const denied = ensureAdminUser_(profile);
+        if (denied) return denied;
+        return autoClassifyLegacyExamsByDate_(profile.username);
+      }
       case 'getUsers': {
         const denied = ensureAdminUser_(profile);
         return denied || getUsersForAdmin_();
