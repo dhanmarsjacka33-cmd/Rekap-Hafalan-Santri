@@ -95,7 +95,8 @@
     const type = String(record.tipe || "").toLowerCase();
     if (type === "ujian_semester") return { icon:"clipboard-check", label:"Penilaian ujian" };
     if (type === "setoran_kehadiran") {
-      return String(record.surah || "").toLowerCase().includes("iqra")
+      const location = String(record.juz || "") + " " + String(record.surah || "");
+      return location.toLowerCase().includes("iqra")
         ? { icon:"book-open", label:"Pembelajaran Iqra" }
         : { icon:"book-check", label:"Setoran Al-Qur'an" };
     }
@@ -208,10 +209,16 @@
   }
   function studentActivityDescription(record) {
     const type = String(record.tipe || "").toLowerCase();
-    if (type === "ujian_semester") return "Ujian · " + (record.surah || "Kategori belum ditentukan");
+    if (type === "ujian_semester") {
+      const score = record.ayat === "" || record.ayat == null ? "Belum ada nilai" : "Nilai " + record.ayat;
+      return "Ujian · " + (record.surah || "Kategori belum ditentukan") + " · " + score +
+        " · " + (record.status_penilaian || "Status belum dicatat");
+    }
     if (type === "setoran_kehadiran") {
-      const module = String(record.surah || "").toLowerCase().includes("iqra") ? "Iqra" : "Al-Qur'an";
-      return "Pembelajaran " + module + (record.juz ? " · Juz " + record.juz : "") +
+      const location = [record.juz, record.surah].filter(Boolean).join(" · ");
+      const moduleText = (String(record.juz || "") + " " + String(record.surah || "")).toLowerCase().includes("iqra")
+        ? "Iqra" : "Al-Qur'an";
+      return "Pembelajaran " + moduleText + (location ? " · " + location : "") +
         (record.ayat ? " · Ayat " + record.ayat : "");
     }
     if (record.kehadiran) return "Presensi · " + record.kehadiran;
@@ -297,7 +304,7 @@
       '<div class="rhs-profile-stat"><span>Total catatan</span><strong>' + rows.length + '</strong></div>' +
       '<div class="rhs-profile-stat"><span>Setoran terakhir</span><strong>' + (latestSetoran ? esc(formatDate(latestSetoran.tanggal)) : "—") + '</strong></div>' +
       '<div class="rhs-profile-stat"><span>Ujian terakhir</span><strong>' + (latestExam ? esc(formatDate(latestExam.tanggal)) : "—") + '</strong></div></div>' +
-      '<div class="flex flex-wrap gap-2 mt-5"><button type="button" id="rhs-student-open-report" class="canva-button px-4 text-xs">Buka rapor santri</button>' +
+      '<div class="flex flex-wrap gap-2 mt-5">' + (active ? '<button type="button" id="rhs-student-open-report" class="canva-button px-4 text-xs">Buka rapor santri</button>' : '<span class="text-xs text-stone-500 py-2">Rapor untuk santri nonaktif tersedia melalui arsip/laporan historis.</span>') +
       (window.currentUser && window.currentUser.role === "Admin" ? '<button type="button" id="rhs-student-edit" class="btn-outline px-4 text-xs">Edit identitas</button>' : '') + '</div>' +
       '<div class="border-t border-stone-100 mt-5 pt-4"><h4 class="font-bold text-sm text-stone-800 mb-3">Riwayat pembelajaran terbaru</h4>' +
       (timeline || '<p class="text-xs text-stone-500 py-4">Belum ada riwayat pembelajaran.</p>') + '</div>';
@@ -367,6 +374,48 @@
     const rosterSearch = $("global-student-search");
     if (rosterSearch) rosterSearch.setAttribute("aria-label", "Cari santri berdasarkan nama");
   }
+  function renderConnectionState() {
+    const online = typeof navigator === "undefined" ? true : !!navigator.onLine;
+    const loadState = String(window.RHS_DATA_LOAD_STATE || "");
+    let label = "Belum diperiksa";
+    let state = "pending";
+    if (!online) { label = "Internet offline"; state = "offline"; }
+    else if (loadState === "loading") { label = "Menghubungkan backend"; state = "loading"; }
+    else if (loadState === "loaded") { label = "Data tersambung"; state = "success"; }
+    else if (loadState === "error") { label = "Backend tidak dapat diakses"; state = "error"; }
+    else if (online) { label = "Menunggu koneksi data"; state = "pending"; }
+
+    const badge = $("dash-connection-status");
+    const dot = $("dash-connection-dot");
+    const labelNode = $("dash-connection-label");
+    if (badge && dot && labelNode) {
+      labelNode.textContent = label;
+      badge.className = state === "success"
+        ? "inline-flex items-center gap-2 bg-[#26372d] rounded-full px-3 py-2 text-xs font-semibold text-emerald-200"
+        : state === "error" || state === "offline"
+          ? "inline-flex items-center gap-2 bg-rose-950/70 rounded-full px-3 py-2 text-xs font-semibold text-rose-200"
+          : "inline-flex items-center gap-2 bg-[#26372d] rounded-full px-3 py-2 text-xs font-semibold text-amber-100";
+      dot.className = state === "success" ? "w-2 h-2 rounded-full bg-emerald-400" :
+        state === "error" || state === "offline" ? "w-2 h-2 rounded-full bg-rose-400" :
+          "w-2 h-2 rounded-full bg-amber-300";
+    }
+    const inputBadge = $("input-connection-status");
+    if (inputBadge) {
+      inputBadge.className = state === "success"
+        ? "inline-flex items-center gap-1.5 rounded-full bg-emerald-50 text-emerald-800 px-2.5 py-1 text-xs font-semibold"
+        : state === "error" || state === "offline"
+          ? "inline-flex items-center gap-1.5 rounded-full bg-rose-50 text-rose-800 px-2.5 py-1 text-xs font-semibold"
+          : "inline-flex items-center gap-1.5 rounded-full bg-amber-50 text-amber-900 px-2.5 py-1 text-xs font-semibold";
+      const dotNode = inputBadge.querySelector("span:first-child");
+      const textNode = inputBadge.querySelector(".connection-label");
+      if (dotNode) dotNode.className = state === "success" ? "w-2 h-2 rounded-full bg-emerald-500" :
+        state === "error" || state === "offline" ? "w-2 h-2 rounded-full bg-rose-500" :
+          "w-2 h-2 rounded-full bg-amber-500";
+      if (textNode) textNode.textContent = label;
+      inputBadge.setAttribute("role", "status");
+      inputBadge.setAttribute("aria-live", "polite");
+    }
+  }
   function wrapRender() {
     if (typeof window.render === "function" && !window.__rhsUxRenderWrapped) {
       const original = window.render;
@@ -400,6 +449,11 @@
         return result;
       };
     }
+    window.addEventListener("rhs:data-loading", renderConnectionState);
+    window.addEventListener("rhs:data-loaded", renderConnectionState);
+    window.addEventListener("rhs:data-load-failed", renderConnectionState);
+    window.addEventListener("online", renderConnectionState);
+    window.addEventListener("offline", renderConnectionState);
     window.addEventListener("rhs:data-loaded", renderRecentActivity);
     window.addEventListener("rhs:data-loaded", () => {
       const studentView = $("view-santri");
@@ -415,6 +469,7 @@
       if (badge) badge.textContent = "Offline";
     });
     renderRecentActivity();
+    renderConnectionState();
     if (window.lucide) window.lucide.createIcons();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initialize);
