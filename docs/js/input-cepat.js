@@ -281,6 +281,11 @@ const tipeSel = card.querySelector('.fm-tipe');
 const ayatInp = card.querySelector('.fm-ayat');
 if (!juzSel || !surahSel || !tipeSel || !ayatInp) throw new Error('Kolom utama formulir tidak lengkap.');
 
+const categoryWrap = form.querySelector('.fm-kat-wrap');
+const ayatWrap = form.querySelector('.fm-ayat-wrap');
+const juzLabel = form.querySelector('.fm-juz-label');
+const surahLabel = form.querySelector('.fm-surah-label');
+
 function populateJuzSelect() {
   juzSel.innerHTML = '<option value="">Pilih Juz</option>';
   for (let j = 30; j >= 1; j--) juzSel.innerHTML += `<option value="${j}">Juz ${j}</option>`;
@@ -315,11 +320,6 @@ surahSel.addEventListener('change', () => {
   ayatInp.max = maximumAyat ? String(maximumAyat) : '';
   ayatInp.placeholder = maximumAyat ? `Ayat (${minimumAyat}-${maximumAyat})` : 'Ayat';
 });
-
-const categoryWrap = form.querySelector('.fm-kat-wrap');
-const ayatWrap = form.querySelector('.fm-ayat-wrap');
-const juzLabel = form.querySelector('.fm-juz-label');
-const surahLabel = form.querySelector('.fm-surah-label');
 
 function updateQuickFormType_() {
   const isIqra = tipeSel.value === 'Iqra';
