@@ -55,6 +55,8 @@ assert(quickInput.includes("const form = card.querySelector('.quick-form');"), "
 assert(quickInput.includes("Formulir belum dapat dibuka. Tombol santri lain tetap tersedia."), "Quick Input must preserve card actions if one form fails");
 assert(quickInput.includes("Tutup & Coba Ulang"), "Quick Input must offer a real retry action");
 assert(quickInput.includes("formInitStage"), "Quick Input must track which initialization stage failed");
+assert(quickInput.includes("const categoryWrap = form.querySelector('.fm-kat-wrap');"), "Quick Input type initializer must resolve category wrapper locally");
+assert(quickInput.indexOf("const categoryWrap = form.querySelector('.fm-kat-wrap');") < quickInput.indexOf("updateQuickFormType_();"), "Quick Input category wrapper must not be initialized after the type initializer call");
 assert(quickInput.includes("errorMessage"), "Quick Input must expose the safe initialization error detail");
 assert(quickInput.includes("Tahap: ' + formInitStage"), "Quick Input must expose a safe initialization diagnostic");
 const quickCategoryDeclaration = quickInput.indexOf("const categoryWrap = form.querySelector('.fm-kat-wrap');");
