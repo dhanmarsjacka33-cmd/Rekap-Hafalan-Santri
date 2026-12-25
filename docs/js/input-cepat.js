@@ -281,10 +281,41 @@ const tipeSel = card.querySelector('.fm-tipe');
 const ayatInp = card.querySelector('.fm-ayat');
 if (!juzSel || !surahSel || !tipeSel || !ayatInp) throw new Error('Kolom utama formulir tidak lengkap.');
 
-const categoryWrap = form.querySelector('.fm-kat-wrap');
-const ayatWrap = form.querySelector('.fm-ayat-wrap');
-const juzLabel = form.querySelector('.fm-juz-label');
-const surahLabel = form.querySelector('.fm-surah-label');
+function updateQuickFormType_() {
+  // Ambil elemen di dalam fungsi agar tidak ada closure yang membaca const
+  // sebelum initialization pada lifecycle render kartu yang berulang.
+  const categoryWrap = form.querySelector('.fm-kat-wrap');
+  const ayatWrap = form.querySelector('.fm-ayat-wrap');
+  const juzLabel = form.querySelector('.fm-juz-label');
+  const surahLabel = form.querySelector('.fm-surah-label');
+  const isIqra = tipeSel.value === 'Iqra';
+  if (categoryWrap) categoryWrap.classList.toggle('hidden', isIqra);
+  if (ayatWrap) ayatWrap.classList.toggle('hidden', isIqra);
+  if (juzLabel) juzLabel.textContent = isIqra ? 'Jilid Iqra' : 'Juz';
+  if (surahLabel) surahLabel.textContent = isIqra ? 'Halaman' : 'Surah';
+
+  if (isIqra) {
+    juzSel.innerHTML =
+      '<option value="">Pilih Jilid</option>' +
+      [1,2,3,4,5,6].map(n => '<option value="Iqra Jilid ' + n + '">Jilid ' + n + '</option>').join('');
+    const maxPages = IQRA_PAGES['Iqra Jilid 1'] || 32;
+    surahSel.innerHTML = '<option value="">Pilih Halaman</option>' +
+      Array.from({length:maxPages}, (_, i) => '<option value="' + (i + 1) + '">Halaman ' + (i + 1) + '</option>').join('');
+    ayatInp.value = '1';
+    ayatInp.disabled = true;
+    ayatInp.required = false;
+    ayatInp.placeholder = 'Tidak diperlukan untuk Iqra';
+  } else {
+    populateJuzSelect();
+    surahSel.innerHTML = '<option value="">Pilih Surah</option>';
+    ayatInp.disabled = false;
+    ayatInp.required = true;
+    ayatInp.value = '';
+    ayatInp.min = '1';
+    ayatInp.max = '';
+    ayatInp.placeholder = 'Nomor ayat';
+  }
+}
 
 function populateJuzSelect() {
   juzSel.innerHTML = '<option value="">Pilih Juz</option>';
@@ -321,35 +352,7 @@ surahSel.addEventListener('change', () => {
   ayatInp.placeholder = maximumAyat ? `Ayat (${minimumAyat}-${maximumAyat})` : 'Ayat';
 });
 
-function updateQuickFormType_() {
-  const isIqra = tipeSel.value === 'Iqra';
-  if (categoryWrap) categoryWrap.classList.toggle('hidden', isIqra);
-  if (ayatWrap) ayatWrap.classList.toggle('hidden', isIqra);
-  if (juzLabel) juzLabel.textContent = isIqra ? 'Jilid Iqra' : 'Juz';
-  if (surahLabel) surahLabel.textContent = isIqra ? 'Halaman' : 'Surah';
 
-  if (isIqra) {
-    juzSel.innerHTML =
-      '<option value="">Pilih Jilid</option>' +
-      [1,2,3,4,5,6].map(n => '<option value="Iqra Jilid ' + n + '">Jilid ' + n + '</option>').join('');
-    const maxPages = IQRA_PAGES['Iqra Jilid 1'] || 32;
-    surahSel.innerHTML = '<option value="">Pilih Halaman</option>' +
-      Array.from({length:maxPages}, (_, i) => '<option value="' + (i + 1) + '">Halaman ' + (i + 1) + '</option>').join('');
-    ayatInp.value = '1';
-    ayatInp.disabled = true;
-    ayatInp.required = false;
-    ayatInp.placeholder = 'Tidak diperlukan untuk Iqra';
-  } else {
-    populateJuzSelect();
-    surahSel.innerHTML = '<option value="">Pilih Surah</option>';
-    ayatInp.disabled = false;
-    ayatInp.required = true;
-    ayatInp.value = '';
-    ayatInp.min = '1';
-    ayatInp.max = '';
-    ayatInp.placeholder = 'Nomor ayat';
-  }
-}
 tipeSel.addEventListener('change', updateQuickFormType_);
 
 formInitStage = 'mengisi posisi hafalan terakhir';
