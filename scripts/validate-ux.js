@@ -17,6 +17,7 @@ const index = read("docs/index.html");
 const app = read("docs/js/app.js");
 const ux = read("docs/js/ux-redesign.js");
 const academic = read("docs/js/program-akademik.js");
+const quickInput = read("docs/js/input-cepat.js");
 const css = read("docs/css/redesign.css");
 const sw = read("docs/sw.js");
 
@@ -49,6 +50,12 @@ assert(ux.includes("watchAppShellVisibility()"), "mobile navigation must follow 
 assert(ux.includes('window.currentUser.role === "Admin"'), "student quick-create action must be Admin-only");
 assert(css.includes(".mobile-nav { display:none!important; }"), "mobile navigation must be hidden before login");
 assert(ux.includes('window.addEventListener("rhs:data-load-failed"'), "backend load failure state must be handled");
+
+assert(quickInput.includes("const form = card.querySelector('.quick-form');"), "Quick Input form initialization must remain present");
+assert(quickInput.includes("Formulir belum dapat dibuka. Tombol santri lain tetap tersedia."), "Quick Input must preserve card actions if one form fails");
+assert(quickInput.includes("fragment.appendChild(card);"), "Quick Input cards must still be appended after guarded form initialization");
+assert(css.includes("#view-input #list-input-cepat .btn-open-form"), "Quick Input action visibility styles missing");
+assert(css.includes("#view-input #list-input-cepat .quick-form .btn-simpan"), "Quick Input submit button visibility styles missing");
 
 assert(academic.includes('class="rhs-gradebook-table w-full text-sm"'), "Gradebook must use responsive table class");
 assert(academic.includes('data-label="Santri"'), "Gradebook rows must have mobile data labels");
