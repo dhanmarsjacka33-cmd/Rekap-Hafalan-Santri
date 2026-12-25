@@ -45,6 +45,9 @@ assert(ux.includes("function renderStudentDirectory()"), "student directory rend
 assert(ux.includes("function renderStudentDetail(student)"), "student profile detail renderer missing");
 assert(ux.includes('window.currentUser.role==="Admin"'), "mobile more menu must be role-aware");
 assert(ux.includes("function renderConnectionState()"), "backend connection-state indicator missing");
+assert(ux.includes("watchAppShellVisibility()"), "mobile navigation must follow authenticated shell visibility");
+assert(ux.includes('window.currentUser.role === "Admin"'), "student quick-create action must be Admin-only");
+assert(css.includes(".mobile-nav { display:none!important; }"), "mobile navigation must be hidden before login");
 assert(ux.includes('window.addEventListener("rhs:data-load-failed"'), "backend load failure state must be handled");
 
 assert(academic.includes('class="rhs-gradebook-table w-full text-sm"'), "Gradebook must use responsive table class");
