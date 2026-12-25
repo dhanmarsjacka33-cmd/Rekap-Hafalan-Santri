@@ -263,6 +263,7 @@ function renderInputCepat() {
       showToast('Posisi hafalan terakhir disalin. Silakan periksa kembali sebelum menyimpan.');
     });
 
+    try {
     const form = card.querySelector('.quick-form');
     if (form) {
 form.querySelector('.btn-cancel-form').addEventListener('click', () => {
@@ -462,6 +463,22 @@ card.querySelector('.btn-simpan').addEventListener('click', async event => {
 });
 
 
+    }
+
+
+    } catch (formError) {
+      console.error('[Input Cepat] Formulir santri gagal diinisialisasi:', student.nama, formError);
+      const openButton = card.querySelector('.btn-open-form');
+      if (openButton) {
+        openButton.disabled = false;
+        openButton.textContent = 'Coba Buka Formulir';
+        openButton.setAttribute('aria-expanded', 'false');
+      }
+      const quickHost = card.querySelector('.quick-form-host');
+      if (quickHost) {
+        quickHost.innerHTML = '<p class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">Formulir belum dapat dibuka. Tombol santri lain tetap tersedia. Coba tutup lalu buka kembali formulir ini.</p>';
+      }
+      if (typeof showToast === 'function') showToast('Formulir ' + (student.nama || 'santri') + ' gagal disiapkan. Daftar santri tetap tersedia.', true);
     }
 
     fragment.appendChild(card);
