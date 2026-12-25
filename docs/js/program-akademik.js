@@ -426,7 +426,7 @@
       '<div><label class="block text-xs font-semibold mb-1" for="rhs-filter-class">Kelas</label><select id="rhs-filter-class" class="field-input"><option value="">Semua Kelas</option></select></div>' +
       '<div><label class="block text-xs font-semibold mb-1" for="rhs-filter-year">Tahun Ajaran</label><select id="rhs-filter-year" class="field-input"><option value="">Semua Tahun Ajaran</option></select></div>' +
       '<div><label class="block text-xs font-semibold mb-1" for="rhs-filter-semester">Semester</label><select id="rhs-filter-semester" class="field-input"><option value="">Semua Semester</option></select></div></div>' +
-      '<div class="overflow-x-auto rounded-xl border border-stone-200"><table class="w-full min-w-[1050px] text-sm"><thead class="bg-emerald-50 text-emerald-950"><tr>' +
+      '<div class="overflow-x-auto rounded-xl border border-stone-200"><table class="rhs-gradebook-table w-full text-sm"><thead class="bg-emerald-50 text-emerald-950"><tr>' +
       '<th class="px-3 py-2 text-left">Santri</th><th class="px-3 py-2">Halaqah</th><th class="px-3 py-2">Kelas</th><th class="px-3 py-2">Program</th><th class="px-3 py-2">Tahun Ajaran</th><th class="px-3 py-2">Semester</th>' +
       '<th class="px-3 py-2">UTS Tahfidz</th><th class="px-3 py-2">UAS Tahfidz</th><th class="px-3 py-2">UTS Tahsin/Iqra</th><th class="px-3 py-2">UAS Tahsin/Iqra</th>' +
       '</tr></thead><tbody id="rhs-gradebook-body"></tbody></table></div>' +
@@ -663,18 +663,18 @@
       String(a.halaqah).localeCompare(String(b.halaqah), "id", { numeric: true }));
     if (body) body.innerHTML = groupedRows.map(group =>
       '<tr class="border-b border-stone-100 hover:bg-stone-50/70">' +
-      '<td class="px-3 py-2 font-semibold">' + escText(group.nama) + '</td>' +
-      '<td class="px-3 py-2 text-center text-xs">' + escText(group.halaqah) + '</td>' +
-      '<td class="px-3 py-2 text-center">' + escText(group.kelas) + '</td>' +
-      '<td class="px-3 py-2 text-center text-xs font-semibold">' + escText(group.program) + '</td>' +
-      '<td class="px-3 py-2 text-center text-xs">' + escText(group.tahun) + '</td>' +
-      '<td class="px-3 py-2 text-center text-xs">' + escText(group.semester) + '</td>' +
+      '<td data-label="Santri" class="px-3 py-2 font-semibold">' + escText(group.nama) + '</td>' +
+      '<td data-label="Halaqah" class="px-3 py-2 text-center text-xs">' + escText(group.halaqah) + '</td>' +
+      '<td data-label="Kelas" class="px-3 py-2 text-center">' + escText(group.kelas) + '</td>' +
+      '<td data-label="Program" class="px-3 py-2 text-center text-xs font-semibold">' + escText(group.program) + '</td>' +
+      '<td data-label="Tahun Ajaran" class="px-3 py-2 text-center text-xs">' + escText(group.tahun) + '</td>' +
+      '<td data-label="Semester" class="px-3 py-2 text-center text-xs">' + escText(group.semester) + '</td>' +
       EXAM_TYPES.map(type => {
         const expectedProgram = type.includes("Tahsin/Iqra") ? "Tahsin" : "Tahfidz";
         const cell = group.program === expectedProgram
           ? gradeCell(group.exams[type])
           : '<span class="text-stone-400">—</span>';
-        return '<td class="px-3 py-2 text-center">' + cell + '</td>';
+        return '<td data-label="' + escText(type) + '" class="px-3 py-2 text-center">' + cell + '</td>';
       }).join("") +
       '</tr>'
     ).join("");
