@@ -1,15 +1,17 @@
-const CACHE_NAME = 'rhs-app-v54'; // Naikkan versi jika ada update kode
+const CACHE_NAME = 'rhs-app-v55'; // Naikkan versi jika ada update kode
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './css/redesign.css',
   './js/config.js',
   './js/api.js',
   './js/app.js',
   './js/fitur-baru.js',
   './js/input-cepat.js',
   './js/export-rekap-kelas.js',
-  './js/program-akademik.js'
+  './js/program-akademik.js',
+  './js/ux-redesign.js'
 ];
 
 // Install Service Worker
