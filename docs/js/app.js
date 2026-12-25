@@ -646,6 +646,13 @@ function syncNav(targetView) {
     b.classList.toggle('text-stone-400', !isActive);
     b.setAttribute('aria-current', isActive ? 'page' : 'false');
   });
+  const moreNav = byId('nav-bottom-more');
+  if (moreNav) {
+    const moreActive = targetView === 'view-agenda' || targetView === 'view-guru';
+    moreNav.classList.toggle('text-emerald-600', moreActive);
+    moreNav.classList.toggle('text-stone-400', !moreActive);
+    moreNav.setAttribute('aria-current', moreActive ? 'page' : 'false');
+  }
   updateStudentSearchVisibility_();
 }
 
